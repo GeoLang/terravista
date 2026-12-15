@@ -1,749 +1,178 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>TerraVista: Mobile Map SDK for Android</title>
-    <meta name="description" content="Mobile map SDK for Android: a Rust core for camera math, gestures, tile caching, MVT decoding and turn-by-turn navigation, behind a flat C FFI and a Kotlin MapView. There is no iOS or macOS binding.">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-    <style>
-        :root {
-            --bg-primary: #0A0E17;
-            --bg-secondary: #0F1420;
-            --bg-tertiary: #151B2B;
-            --bg-card: #1A2035;
-            --bg-card-hover: #1F2845;
-            --border: #2A3555;
-            --border-hover: #3A4A70;
-            --accent: #10B981;
-            --accent-dim: rgba(16, 185, 129, 0.12);
-            --accent-glow: rgba(16, 185, 129, 0.25);
-            --blue: #38BDF8;
-            --cyan: #22D3EE;
-            --amber: #FBBF24;
-            --rose: #FB7185;
-            --purple: #A78BFA;
-            --text-primary: #F1F5F9;
-            --text-secondary: #94A3B8;
-            --text-tertiary: #64748B;
-        }
-
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-        html { scroll-behavior: smooth; }
-
-        body {
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-            background: var(--bg-primary);
-            color: var(--text-secondary);
-            line-height: 1.7;
-            -webkit-font-smoothing: antialiased;
-        }
-
-        /* Navigation */
-        nav {
-            position: fixed;
-            top: 0; left: 0; right: 0;
-            z-index: 1000;
-            background: rgba(10, 14, 23, 0.85);
-            backdrop-filter: blur(20px);
-            border-bottom: 1px solid var(--border);
-            padding: 0 2rem;
-        }
-
-        nav .container {
-            max-width: 1200px;
-            margin: 0 auto;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            height: 64px;
-        }
-
-        nav .logo {
-            font-size: 1.25rem;
-            font-weight: 700;
-            color: var(--text-primary);
-            text-decoration: none;
-            display: flex;
-            align-items: center;
-            gap: 0.5rem;
-        }
-
-        nav .logo span {
-            color: var(--accent);
-        }
-
-        nav .links {
-            display: flex;
-            gap: 2rem;
-            list-style: none;
-        }
-
-        nav .links a {
-            color: var(--text-secondary);
-            text-decoration: none;
-            font-size: 0.875rem;
-            font-weight: 500;
-            transition: color 0.2s;
-        }
-
-        nav .links a:hover { color: var(--text-primary); }
-
-        /* Hero */
-        .hero {
-            padding: 10rem 2rem 6rem;
-            text-align: center;
-            position: relative;
-            overflow: hidden;
-        }
-
-        .hero::before {
-            content: '';
-            position: absolute;
-            top: -50%;
-            left: 50%;
-            transform: translateX(-50%);
-            width: 800px;
-            height: 800px;
-            background: radial-gradient(circle, var(--accent-glow) 0%, transparent 70%);
-            pointer-events: none;
-        }
-
-        .hero h1 {
-            font-size: clamp(2.5rem, 6vw, 4.5rem);
-            font-weight: 900;
-            color: var(--text-primary);
-            line-height: 1.1;
-            margin-bottom: 1.5rem;
-            position: relative;
-        }
-
-        .hero h1 .highlight {
-            background: linear-gradient(135deg, var(--accent), var(--cyan));
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            background-clip: text;
-        }
-
-        .hero .subtitle {
-            font-size: 1.25rem;
-            color: var(--text-secondary);
-            max-width: 600px;
-            margin: 0 auto 2.5rem;
-            line-height: 1.8;
-        }
-
-        .hero .badges {
-            display: flex;
-            gap: 0.75rem;
-            justify-content: center;
-            flex-wrap: wrap;
-            margin-bottom: 3rem;
-        }
-
-        .badge {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.4rem;
-            padding: 0.4rem 0.9rem;
-            border-radius: 100px;
-            font-size: 0.8rem;
-            font-weight: 500;
-            border: 1px solid var(--border);
-            background: var(--bg-card);
-        }
-
-        .badge.green { color: var(--accent); border-color: rgba(16, 185, 129, 0.3); }
-        .badge.blue { color: var(--blue); border-color: rgba(56, 189, 248, 0.3); }
-        .badge.amber { color: var(--amber); border-color: rgba(251, 191, 36, 0.3); }
-
-        .cta-group {
-            display: flex;
-            gap: 1rem;
-            justify-content: center;
-            flex-wrap: wrap;
-        }
-
-        .btn {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.5rem;
-            padding: 0.85rem 1.75rem;
-            border-radius: 8px;
-            font-size: 0.9rem;
-            font-weight: 600;
-            text-decoration: none;
-            transition: all 0.2s;
-        }
-
-        .btn-primary {
-            background: var(--accent);
-            color: #0A0E17;
-        }
-
-        .btn-primary:hover {
-            background: #34D399;
-            transform: translateY(-1px);
-            box-shadow: 0 8px 25px var(--accent-glow);
-        }
-
-        .btn-secondary {
-            background: var(--bg-card);
-            color: var(--text-primary);
-            border: 1px solid var(--border);
-        }
-
-        .btn-secondary:hover {
-            background: var(--bg-card-hover);
-            border-color: var(--border-hover);
-        }
-
-        /* Sections */
-        section {
-            padding: 5rem 2rem;
-            max-width: 1200px;
-            margin: 0 auto;
-        }
-
-        .section-label {
-            font-size: 0.75rem;
-            font-weight: 600;
-            text-transform: uppercase;
-            letter-spacing: 0.1em;
-            color: var(--accent);
-            margin-bottom: 0.75rem;
-        }
-
-        .section-title {
-            font-size: 2.25rem;
-            font-weight: 800;
-            color: var(--text-primary);
-            margin-bottom: 1rem;
-        }
-
-        .section-desc {
-            color: var(--text-secondary);
-            max-width: 600px;
-            margin-bottom: 3rem;
-        }
-
-        /* Feature Grid */
-        .features-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-            gap: 1.5rem;
-        }
-
-        .feature-card {
-            background: var(--bg-card);
-            border: 1px solid var(--border);
-            border-radius: 12px;
-            padding: 2rem;
-            transition: all 0.3s;
-        }
-
-        .feature-card:hover {
-            border-color: var(--border-hover);
-            transform: translateY(-2px);
-            box-shadow: 0 8px 30px rgba(0,0,0,0.3);
-        }
-
-        .feature-icon {
-            width: 44px;
-            height: 44px;
-            border-radius: 10px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            margin-bottom: 1.25rem;
-            font-size: 1.5rem;
-        }
-
-        .feature-card h3 {
-            font-size: 1.1rem;
-            font-weight: 700;
-            color: var(--text-primary);
-            margin-bottom: 0.5rem;
-        }
-
-        .feature-card p {
-            font-size: 0.9rem;
-            color: var(--text-secondary);
-            line-height: 1.7;
-        }
-
-        /* Architecture */
-        .arch-diagram {
-            background: var(--bg-secondary);
-            border: 1px solid var(--border);
-            border-radius: 12px;
-            padding: 2.5rem;
-            font-family: 'JetBrains Mono', monospace;
-            font-size: 0.8rem;
-            line-height: 1.8;
-            overflow-x: auto;
-            color: var(--text-secondary);
-        }
-
-        .arch-diagram .layer {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            padding: 1rem 2rem;
-            margin: 0.5rem 0;
-            border-radius: 8px;
-            font-family: 'Inter', sans-serif;
-            font-weight: 600;
-            font-size: 0.9rem;
-        }
-
-        .arch-diagram .layer-platform {
-            background: rgba(56, 189, 248, 0.1);
-            border: 1px solid rgba(56, 189, 248, 0.3);
-            color: var(--blue);
-        }
-
-        .arch-diagram .layer-ffi {
-            background: rgba(251, 191, 36, 0.1);
-            border: 1px solid rgba(251, 191, 36, 0.3);
-            color: var(--amber);
-        }
-
-        .arch-diagram .layer-core {
-            background: rgba(16, 185, 129, 0.1);
-            border: 1px solid rgba(16, 185, 129, 0.3);
-            color: var(--accent);
-        }
-
-        .arch-modules {
-            display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            gap: 0.75rem;
-            margin-top: 1rem;
-        }
-
-        .arch-module {
-            background: var(--bg-card);
-            border: 1px solid var(--border);
-            border-radius: 8px;
-            padding: 0.75rem;
-            text-align: center;
-            font-size: 0.8rem;
-            color: var(--text-secondary);
-        }
-
-        .arch-module strong {
-            display: block;
-            color: var(--text-primary);
-            font-size: 0.85rem;
-            margin-bottom: 0.25rem;
-        }
-
-        /* Code Block */
-        .code-section {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 1.5rem;
-        }
-
-        @media (max-width: 768px) {
-            .code-section { grid-template-columns: 1fr; }
-        }
-
-        .code-block {
-            background: var(--bg-secondary);
-            border: 1px solid var(--border);
-            border-radius: 12px;
-            overflow: hidden;
-        }
-
-        .code-header {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            padding: 0.75rem 1.25rem;
-            background: var(--bg-tertiary);
-            border-bottom: 1px solid var(--border);
-        }
-
-        .code-header span {
-            font-size: 0.8rem;
-            font-weight: 600;
-            color: var(--text-secondary);
-        }
-
-        .code-lang {
-            font-size: 0.7rem;
-            padding: 0.2rem 0.5rem;
-            border-radius: 4px;
-            background: var(--bg-card);
-            color: var(--text-tertiary);
-        }
-
-        .code-block pre {
-            padding: 1.25rem;
-            overflow-x: auto;
-            font-family: 'JetBrains Mono', monospace;
-            font-size: 0.8rem;
-            line-height: 1.8;
-            color: var(--text-secondary);
-        }
-
-        .code-block .kw { color: var(--purple); }
-        .code-block .fn { color: var(--blue); }
-        .code-block .str { color: var(--accent); }
-        .code-block .num { color: var(--amber); }
-        .code-block .cm { color: var(--text-tertiary); }
-        .code-block .ty { color: var(--cyan); }
-
-        /* API Table */
-        .api-table {
-            width: 100%;
-            border-collapse: collapse;
-            margin-top: 2rem;
-        }
-
-        .api-table th {
-            text-align: left;
-            padding: 0.75rem 1rem;
-            font-size: 0.75rem;
-            font-weight: 600;
-            text-transform: uppercase;
-            letter-spacing: 0.05em;
-            color: var(--text-tertiary);
-            border-bottom: 1px solid var(--border);
-        }
-
-        .api-table td {
-            padding: 0.75rem 1rem;
-            font-size: 0.875rem;
-            border-bottom: 1px solid var(--border);
-        }
-
-        .api-table td:first-child {
-            font-family: 'JetBrains Mono', monospace;
-            font-size: 0.8rem;
-            color: var(--blue);
-        }
-
-        .api-table tr:hover td {
-            background: var(--bg-secondary);
-        }
-
-        /* Comparison */
-        .comparison-table {
-            width: 100%;
-            border-collapse: collapse;
-            background: var(--bg-card);
-            border-radius: 12px;
-            overflow: hidden;
-            border: 1px solid var(--border);
-        }
-
-        .comparison-table th {
-            padding: 1rem 1.25rem;
-            text-align: left;
-            font-size: 0.8rem;
-            font-weight: 600;
-            color: var(--text-tertiary);
-            background: var(--bg-tertiary);
-            border-bottom: 1px solid var(--border);
-        }
-
-        .comparison-table th:first-child { color: var(--text-primary); }
-
-        .comparison-table td {
-            padding: 0.85rem 1.25rem;
-            font-size: 0.875rem;
-            border-bottom: 1px solid var(--border);
-        }
-
-        .comparison-table tr:last-child td { border-bottom: none; }
-
-        .check { color: var(--accent); font-weight: 700; }
-        .cross { color: var(--rose); }
-        .partial { color: var(--amber); }
-
-        /* Stats */
-        .stats-row {
-            display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            gap: 1.5rem;
-            margin: 3rem 0;
-        }
-
-        @media (max-width: 768px) {
-            .stats-row { grid-template-columns: repeat(2, 1fr); }
-        }
-
-        .stat {
-            text-align: center;
-            padding: 2rem;
-            background: var(--bg-card);
-            border: 1px solid var(--border);
-            border-radius: 12px;
-        }
-
-        .stat-value {
-            font-size: 2.5rem;
-            font-weight: 800;
-            color: var(--text-primary);
-            margin-bottom: 0.25rem;
-        }
-
-        .stat-label {
-            font-size: 0.8rem;
-            color: var(--text-tertiary);
-            text-transform: uppercase;
-            letter-spacing: 0.05em;
-        }
-
-        /* Ecosystem */
-        .eco-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-            gap: 1rem;
-        }
-
-        .eco-card {
-            background: var(--bg-card);
-            border: 1px solid var(--border);
-            border-radius: 8px;
-            padding: 1.25rem;
-            text-decoration: none;
-            transition: all 0.2s;
-        }
-
-        .eco-card:hover {
-            border-color: var(--border-hover);
-            transform: translateY(-1px);
-        }
-
-        .eco-card h4 {
-            font-size: 0.9rem;
-            font-weight: 600;
-            color: var(--text-primary);
-            margin-bottom: 0.25rem;
-        }
-
-        .eco-card p {
-            font-size: 0.75rem;
-            color: var(--text-tertiary);
-        }
-
-        /* Footer */
-        footer {
-            border-top: 1px solid var(--border);
-            padding: 3rem 2rem;
-            text-align: center;
-            color: var(--text-tertiary);
-            font-size: 0.85rem;
-        }
-
-        footer a {
-            color: var(--accent);
-            text-decoration: none;
-        }
-
-        /* Responsive */
-        @media (max-width: 768px) {
-            .arch-modules { grid-template-columns: repeat(2, 1fr); }
-            nav .links { display: none; }
-        }
-    </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TerraVista: Mobile Map SDK for Android</title>
+<meta name="description" content="Camera and viewport math, gesture recognition, tile caching, MVT decoding and turn-by-turn navigation, in a Rust library behind a flat C FFI. The Kotlin MapView on top of it fetches tiles over HTTP and draws them on Canvas. Android only.">
+<link rel="stylesheet" href="/assets/geolang-pages.css">
 </head>
 <body>
-    <nav>
-        <div class="container">
-            <a href="#" class="logo">Terra<span>Vista</span></a>
-            <ul class="links">
-                <li><a href="#features">Features</a></li>
-                <li><a href="#architecture">Architecture</a></li>
-                <li><a href="#api">API</a></li>
-                <li><a href="#integration">Integration</a></li>
-                <li><a href="#status">Status</a></li>
-                <li><a href="https://github.com/GeoLang/terravista">GitHub</a></li>
-                <li><a href="./api/">Rust docs</a></li>
-            </ul>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+    <nav class="site-nav container" aria-label="Main">
+        <a class="site-brand" href="./">TerraVista</a>
+        <div class="nav-links">
+            <a href="/#projects">All projects</a>
+            <a href="#api">C API</a>
+            <a href="#status">Status</a>
+            <a class="nav-source" href="https://github.com/GeoLang/terravista">GitHub</a>
         </div>
     </nav>
+</header>
 
-    <!-- Hero -->
-    <section class="hero">
-        <h1>
-            Mobile Maps,<br>
-            <span class="highlight">Open Source</span>
-        </h1>
-        <p class="subtitle">
-            Camera and viewport math, gesture recognition, tile caching, MVT decoding and turn-by-turn navigation, in a Rust library behind a flat C FFI. The Kotlin <code>MapView</code> on top of it fetches tiles over HTTP and draws them on Canvas. Android only.
-        </p>
-        <div class="badges">
-            <span class="badge green">Android</span>
-            <span class="badge blue">C FFI</span>
-            <span class="badge amber">Rust core</span>
+<main id="main">
+<section class="hero">
+    <div class="hero-content container">
+        <h1><span>TerraVista</span></h1>
+        <p class="hero-sub">Camera and viewport math, gesture recognition, tile caching, MVT decoding and turn-by-turn navigation, in a Rust library behind a flat C FFI. The Kotlin <code>MapView</code> on top of it fetches tiles over HTTP and draws them on Canvas. Android only.</p>
+        <div class="hero-actions">
+            <a class="btn btn-accent" href="#api">C API</a>
+            <a class="btn" href="./api/">Rust docs</a>
+            <a class="btn" href="#architecture">Architecture</a>
+            <a class="btn" href="#integration">Integration</a>
         </div>
-        <div class="cta-group">
-            <a href="https://github.com/GeoLang/terravista" class="btn btn-primary">
-                View on GitHub →
-            </a>
-            <a href="#api" class="btn btn-secondary">
-                API Reference
-            </a>
-        </div>
-    </section>
-
-    <!-- Stats -->
-    <section>
         <div class="stats-row">
-            <div class="stat">
-                <div class="stat-value">4</div>
-                <div class="stat-label">Runtime Dependencies</div>
-            </div>
-            <div class="stat">
-                <div class="stat-value">2</div>
-                <div class="stat-label">Android ABIs</div>
-            </div>
-            <div class="stat">
-                <div class="stat-value">11</div>
-                <div class="stat-label">Core Modules</div>
-            </div>
-            <div class="stat">
-                <div class="stat-value">0</div>
-                <div class="stat-label">API Keys Required</div>
-            </div>
-        </div>
-    </section>
+<div class="stat">
+<div class="stat-value">4</div>
+<div class="stat-label">Runtime Dependencies</div>
+</div>
+<div class="stat">
+<div class="stat-value">2</div>
+<div class="stat-label">Android ABIs</div>
+</div>
+<div class="stat">
+<div class="stat-value">11</div>
+<div class="stat-label">Core Modules</div>
+</div>
+<div class="stat">
+<div class="stat-value">0</div>
+<div class="stat-label">API Keys Required</div>
+</div>
+</div>
+    </div>
+</section>
 
-    <!-- Features -->
-    <section id="features">
-        <div class="section-label">Capabilities</div>
-        <h2 class="section-title">The Rust Core</h2>
-        <p class="section-desc">The map state and the math a mobile map needs. The core makes no network calls and needs no API key. The Android library does the fetching and the drawing.</p>
+<section id="features"><div class="container">
+<div class="eyebrow">Capabilities</div>
+<h2 class="section-title">The Rust Core</h2>
+<p class="section-desc">The map state and the math a mobile map needs. The core makes no network calls and needs no API key. The Android library does the fetching and the drawing.</p>
+<div class="features-grid">
+<div class="feature-card">
+<h3>Offline Tile Cache</h3>
+<p>In-memory LRU cache with a size cap and a tile count cap (256 MB and 50,000 tiles by default). Builds XYZ URLs and reports which tiles a region is missing, so your app can pre-fetch them. A region counts, estimates and lists its tiles. In the Rust API only, a set of tiles serializes to a TVPK archive.</p>
+</div>
+<div class="feature-card">
+<h3>Gesture Recognition</h3>
+<p>Multi-touch state machine with three states: idle, pan, and a two-finger pinch that zooms and rotates together. No gesture sets pitch. Feed it touch points from any platform and it moves the camera.</p>
+</div>
+<div class="feature-card">
+<h3>Vector Tiles</h3>
+<p>MVT decoding by <code>jung-mvt</code>, straight to screen-space points, lines and polygons with holes. Each layer name gets a fixed look, and one call overrides a layer's fill, stroke and width. There is no style spec and no labels.</p>
+</div>
+<div class="feature-card">
+<h3>Turn-by-Turn Navigation</h3>
+<p>Tracks progress along a route computed elsewhere: step instructions, distance to the next step and to the end, off-route past 50 m, and arrival.</p>
+</div>
+<div class="feature-card">
+<h3>Offline Vector Editing</h3>
+<p>In-memory feature store with create, update and delete, and a sync status per feature. Bounding-box queries and GeoJSON export. Rust API only, no FFI function reaches it.</p>
+</div>
+<div class="feature-card">
+<h3>Camera Model</h3>
+<p>Continuous zoom from 0 to 22, bearing and pitch. Web Mercator projection, visible bounds and tile range for the viewport.</p>
+</div>
+<div class="feature-card">
+<h3>Location Service</h3>
+<p>The host feeds location fixes in, and the camera follows them in Follow, Heading or Course mode. Haversine distance and bearing.</p>
+</div>
+<div class="feature-card">
+<h3>Render Pipeline</h3>
+<p>A frame command buffer describing what to draw, in device pixels. The platform layer draws it, as the Android library does on Canvas. No GPU backend is built.</p>
+</div>
+</div>
+</div></section>
 
-        <div class="features-grid">
-            <div class="feature-card">
-                <h3>Offline Tile Cache</h3>
-                <p>In-memory LRU cache with a size cap and a tile count cap (256 MB and 50,000 tiles by default). Builds XYZ URLs and reports which tiles a region is missing, so your app can pre-fetch them. A region counts, estimates and lists its tiles. In the Rust API only, a set of tiles serializes to a TVPK archive.</p>
-            </div>
-            <div class="feature-card">
-                <h3>Gesture Recognition</h3>
-                <p>Multi-touch state machine with three states: idle, pan, and a two-finger pinch that zooms and rotates together. No gesture sets pitch. Feed it touch points from any platform and it moves the camera.</p>
-            </div>
-            <div class="feature-card">
-                <h3>Vector Tiles</h3>
-                <p>MVT decoding by <code>jung-mvt</code>, straight to screen-space points, lines and polygons with holes. Each layer name gets a fixed look, and one call overrides a layer's fill, stroke and width. There is no style spec and no labels.</p>
-            </div>
-            <div class="feature-card">
-                <h3>Turn-by-Turn Navigation</h3>
-                <p>Tracks progress along a route computed elsewhere: step instructions, distance to the next step and to the end, off-route past 50 m, and arrival.</p>
-            </div>
-            <div class="feature-card">
-                <h3>Offline Vector Editing</h3>
-                <p>In-memory feature store with create, update and delete, and a sync status per feature. Bounding-box queries and GeoJSON export. Rust API only, no FFI function reaches it.</p>
-            </div>
-            <div class="feature-card">
-                <h3>Camera Model</h3>
-                <p>Continuous zoom from 0 to 22, bearing and pitch. Web Mercator projection, visible bounds and tile range for the viewport.</p>
-            </div>
-            <div class="feature-card">
-                <h3>Location Service</h3>
-                <p>The host feeds location fixes in, and the camera follows them in Follow, Heading or Course mode. Haversine distance and bearing.</p>
-            </div>
-            <div class="feature-card">
-                <h3>Render Pipeline</h3>
-                <p>A frame command buffer describing what to draw, in device pixels. The platform layer draws it, as the Android library does on Canvas. No GPU backend is built.</p>
-            </div>
-        </div>
-    </section>
+<section id="architecture"><div class="container">
+<div class="eyebrow">Design</div>
+<h2 class="section-title">Layered Architecture</h2>
+<p class="section-desc">Kotlin calls a hand-written JNI library, which calls the C ABI, which wraps the Rust core.</p>
+<div class="arch-diagram">
+<div class="layer layer-platform">Kotlin MapView (Android). There is no iOS or macOS binding.</div>
+<div class="layer layer-ffi">terravista-ffi: C ABI (staticlib + cdylib)</div>
+<div class="layer layer-core">terravista-core: Rust map engine</div>
+<div class="arch-modules">
+<div class="arch-module"><strong>Camera</strong>Viewport &amp; Projection</div>
+<div class="arch-module"><strong>Gesture</strong>Touch State Machine</div>
+<div class="arch-module"><strong>Tile Cache</strong>LRU + Offline Regions</div>
+<div class="arch-module"><strong>Offline Store</strong>Vector CRUD + Sync</div>
+<div class="arch-module"><strong>Renderer</strong>Command Pipeline</div>
+<div class="arch-module"><strong>MVT</strong>Vector Tile Decode</div>
+<div class="arch-module"><strong>Route</strong>Turn-by-Turn Nav</div>
+<div class="arch-module"><strong>Location</strong>GPS Tracking</div>
+</div>
+</div>
+</div></section>
 
-    <!-- Architecture -->
-    <section id="architecture">
-        <div class="section-label">Design</div>
-        <h2 class="section-title">Layered Architecture</h2>
-        <p class="section-desc">Kotlin calls a hand-written JNI library, which calls the C ABI, which wraps the Rust core.</p>
+<section id="api"><div class="container">
+<div class="eyebrow">FFI</div>
+<h2 class="section-title">C API Reference</h2>
+<p class="section-desc">Flat C functions with the <code>tv_</code> prefix. Free a map with <code>tv_map_destroy</code> and every returned string with <code>tv_string_free</code>. These are the common ones. The <a href="https://github.com/GeoLang/terravista#ffi-api-reference">README</a> lists every function with its structs.</p>
+<div aria-label="C API Reference" class="table-scroll" role="region" tabindex="0"><table class="api-table">
+<thead>
+<tr>
+<th>Function</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr><td>tv_map_create(w, h, dpr)</td><td>Create map state with viewport dimensions</td></tr>
+<tr><td>tv_map_destroy(state)</td><td>Free map state</td></tr>
+<tr><td>tv_map_set_center(state, lat, lon)</td><td>Set map center coordinate</td></tr>
+<tr><td>tv_map_set_zoom(state, zoom)</td><td>Set zoom level, clamped to 0 to 22</td></tr>
+<tr><td>tv_map_get_zoom(state)</td><td>Get current zoom level</td></tr>
+<tr><td>tv_map_get_center_lat(state)</td><td>Get center latitude</td></tr>
+<tr><td>tv_map_get_center_lon(state)</td><td>Get center longitude</td></tr>
+<tr><td>tv_map_set_bearing(state, deg)</td><td>Set rotation in degrees</td></tr>
+<tr><td>tv_map_set_pitch(state, deg)</td><td>Set tilt, clamped to 0 to 60 degrees</td></tr>
+<tr><td>tv_map_set_viewport(state, w, h, dpr)</td><td>Update viewport on resize/rotate</td></tr>
+<tr><td>tv_map_pan(state, dx, dy)</td><td>Pan by pixel delta</td></tr>
+<tr><td>tv_map_zoom_by(state, delta)</td><td>Zoom by delta (pinch/scroll)</td></tr>
+<tr><td>tv_map_touch(state, phase, xs, ys, ids, n)</td><td>Feed raw touches through the recognizer</td></tr>
+<tr><td>tv_map_set_tile_url(state, url)</td><td>Set tile URL template ({z}/{x}/{y})</td></tr>
+<tr><td>tv_map_visible_tile_count(state)</td><td>Recompute the frame's tile set</td></tr>
+<tr><td>tv_map_visible_tile_at(state, i, out)</td><td>Read one tile's screen placement</td></tr>
+<tr><td>tv_cache_put(state, z, x, y, bytes, len, type)</td><td>Store a fetched tile</td></tr>
+<tr><td>tv_cache_tile_count(state)</td><td>Get cached tile count</td></tr>
+<tr><td>tv_cache_size_bytes(state)</td><td>Get cache size in bytes</td></tr>
+<tr><td>tv_cache_clear(state)</td><td>Clear all cached tiles</td></tr>
+<tr><td>tv_map_set_vector_tile_url(state, url)</td><td>Set the MVT source's own template</td></tr>
+<tr><td>tv_vector_cache_put(state, z, x, y, bytes, len)</td><td>Decode and store a vector tile</td></tr>
+<tr><td>tv_map_vector_frame(state)</td><td>Recompute the frame's vector geometry</td></tr>
+<tr><td>tv_map_set_layer_style(state, name, fill, stroke, w)</td><td>Override one vector layer's look</td></tr>
+<tr><td>tv_region_tile_count(minLat, minLon, maxLat, maxLon, minZ, maxZ)</td><td>What a region costs, without enumerating it</td></tr>
+<tr><td>tv_region_plan(state, ...)</td><td>Enumerate a region's tiles for the host to fetch</td></tr>
+<tr><td>tv_map_visible_bounds(state, out)</td><td>The box the camera is showing</td></tr>
+<tr><td>tv_map_set_user_location(state, lat, lon, acc, brg)</td><td>Feed a GPS fix, moving the camera per tracking mode</td></tr>
+<tr><td>tv_nav_set_route(state, points, n, steps, m)</td><td>Load a route computed elsewhere</td></tr>
+<tr><td>tv_nav_update(state, lat, lon, out)</td><td>Progress, next step and off-route status for a fix</td></tr>
+<tr><td>tv_version()</td><td>Get SDK version string (must free)</td></tr>
+<tr><td>tv_string_free(ptr)</td><td>Free SDK-allocated strings</td></tr>
+</tbody>
+</table></div>
+</div></section>
 
-        <div class="arch-diagram">
-            <div class="layer layer-platform">Kotlin MapView (Android). There is no iOS or macOS binding.</div>
-            <div class="layer layer-ffi">terravista-ffi: C ABI (staticlib + cdylib)</div>
-            <div class="layer layer-core">terravista-core: Rust map engine</div>
-            <div class="arch-modules">
-                <div class="arch-module"><strong>Camera</strong>Viewport & Projection</div>
-                <div class="arch-module"><strong>Gesture</strong>Touch State Machine</div>
-                <div class="arch-module"><strong>Tile Cache</strong>LRU + Offline Regions</div>
-                <div class="arch-module"><strong>Offline Store</strong>Vector CRUD + Sync</div>
-                <div class="arch-module"><strong>Renderer</strong>Command Pipeline</div>
-                <div class="arch-module"><strong>MVT</strong>Vector Tile Decode</div>
-                <div class="arch-module"><strong>Route</strong>Turn-by-Turn Nav</div>
-                <div class="arch-module"><strong>Location</strong>GPS Tracking</div>
-            </div>
-        </div>
-    </section>
-
-    <!-- API Reference -->
-    <section id="api">
-        <div class="section-label">FFI</div>
-        <h2 class="section-title">C API Reference</h2>
-        <p class="section-desc">Flat C functions with the <code>tv_</code> prefix. Free a map with <code>tv_map_destroy</code> and every returned string with <code>tv_string_free</code>. These are the common ones. The <a href="https://github.com/GeoLang/terravista#ffi-api-reference">README</a> lists every function with its structs.</p>
-
-        <table class="api-table">
-            <thead>
-                <tr>
-                    <th>Function</th>
-                    <th>Description</th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr><td>tv_map_create(w, h, dpr)</td><td>Create map state with viewport dimensions</td></tr>
-                <tr><td>tv_map_destroy(state)</td><td>Free map state</td></tr>
-                <tr><td>tv_map_set_center(state, lat, lon)</td><td>Set map center coordinate</td></tr>
-                <tr><td>tv_map_set_zoom(state, zoom)</td><td>Set zoom level, clamped to 0 to 22</td></tr>
-                <tr><td>tv_map_get_zoom(state)</td><td>Get current zoom level</td></tr>
-                <tr><td>tv_map_get_center_lat(state)</td><td>Get center latitude</td></tr>
-                <tr><td>tv_map_get_center_lon(state)</td><td>Get center longitude</td></tr>
-                <tr><td>tv_map_set_bearing(state, deg)</td><td>Set rotation in degrees</td></tr>
-                <tr><td>tv_map_set_pitch(state, deg)</td><td>Set tilt, clamped to 0 to 60 degrees</td></tr>
-                <tr><td>tv_map_set_viewport(state, w, h, dpr)</td><td>Update viewport on resize/rotate</td></tr>
-                <tr><td>tv_map_pan(state, dx, dy)</td><td>Pan by pixel delta</td></tr>
-                <tr><td>tv_map_zoom_by(state, delta)</td><td>Zoom by delta (pinch/scroll)</td></tr>
-                <tr><td>tv_map_touch(state, phase, xs, ys, ids, n)</td><td>Feed raw touches through the recognizer</td></tr>
-                <tr><td>tv_map_set_tile_url(state, url)</td><td>Set tile URL template ({z}/{x}/{y})</td></tr>
-                <tr><td>tv_map_visible_tile_count(state)</td><td>Recompute the frame's tile set</td></tr>
-                <tr><td>tv_map_visible_tile_at(state, i, out)</td><td>Read one tile's screen placement</td></tr>
-                <tr><td>tv_cache_put(state, z, x, y, bytes, len, type)</td><td>Store a fetched tile</td></tr>
-                <tr><td>tv_cache_tile_count(state)</td><td>Get cached tile count</td></tr>
-                <tr><td>tv_cache_size_bytes(state)</td><td>Get cache size in bytes</td></tr>
-                <tr><td>tv_cache_clear(state)</td><td>Clear all cached tiles</td></tr>
-                <tr><td>tv_map_set_vector_tile_url(state, url)</td><td>Set the MVT source's own template</td></tr>
-                <tr><td>tv_vector_cache_put(state, z, x, y, bytes, len)</td><td>Decode and store a vector tile</td></tr>
-                <tr><td>tv_map_vector_frame(state)</td><td>Recompute the frame's vector geometry</td></tr>
-                <tr><td>tv_map_set_layer_style(state, name, fill, stroke, w)</td><td>Override one vector layer's look</td></tr>
-                <tr><td>tv_region_tile_count(minLat, minLon, maxLat, maxLon, minZ, maxZ)</td><td>What a region costs, without enumerating it</td></tr>
-                <tr><td>tv_region_plan(state, ...)</td><td>Enumerate a region's tiles for the host to fetch</td></tr>
-                <tr><td>tv_map_visible_bounds(state, out)</td><td>The box the camera is showing</td></tr>
-                <tr><td>tv_map_set_user_location(state, lat, lon, acc, brg)</td><td>Feed a GPS fix, moving the camera per tracking mode</td></tr>
-                <tr><td>tv_nav_set_route(state, points, n, steps, m)</td><td>Load a route computed elsewhere</td></tr>
-                <tr><td>tv_nav_update(state, lat, lon, out)</td><td>Progress, next step and off-route status for a fix</td></tr>
-                <tr><td>tv_version()</td><td>Get SDK version string (must free)</td></tr>
-                <tr><td>tv_string_free(ptr)</td><td>Free SDK-allocated strings</td></tr>
-            </tbody>
-        </table>
-    </section>
-
-    <!-- Integration Examples -->
-    <section id="integration">
-        <div class="section-label">Platforms</div>
-        <h2 class="section-title">Platform Integration</h2>
-        <p class="section-desc">Android only. There is no Swift module and no generated C header. An app takes <code>com.github.GeoLang:terravista</code> from JitPack and puts <code>MapView</code> in a layout. It gets raster and vector tiles, a disk cache read before the network, offline regions that are never evicted, a user location dot and route progress. The <a href="https://github.com/GeoLang/terravista/tree/master/android">Android README</a> covers the full API.</p>
-
-        <div class="code-section">
-            <div class="code-block">
-                <div class="code-header">
-                    <span>Android: Kotlin</span>
-                    <span class="code-lang">Kotlin</span>
-                </div>
-                <pre><span class="cm">// app/build.gradle.kts, with https://jitpack.io in the repositories</span>
+<section id="integration"><div class="container">
+<div class="eyebrow">Platforms</div>
+<h2 class="section-title">Platform Integration</h2>
+<p class="section-desc">Android only. There is no Swift module and no generated C header. An app takes <code>com.github.GeoLang:terravista</code> from JitPack and puts <code>MapView</code> in a layout. It gets raster and vector tiles, a disk cache read before the network, offline regions that are never evicted, a user location dot and route progress. The <a href="https://github.com/GeoLang/terravista/tree/master/android">Android README</a> covers the full API.</p>
+<div class="code-section">
+<div class="code-block">
+<div class="code-header">
+<span>Android: Kotlin</span>
+<span class="code-lang">Kotlin</span>
+</div>
+<pre><span class="cm">// app/build.gradle.kts, with https://jitpack.io in the repositories</span>
 <span class="fn">implementation</span>(<span class="str">"com.github.GeoLang:terravista:0.4.0"</span>)
 
 <span class="cm">// an Activity whose layout holds a dev.geolang.terravista.MapView</span>
@@ -755,176 +184,170 @@ map.vectorTileUrlTemplate =
 
 <span class="cm">// in onDestroy, frees the native map</span>
 map.<span class="fn">destroy</span>()</pre>
-            </div>
-        </div>
-    </section>
+</div>
+</div>
+</div></section>
 
-    <!-- Comparison -->
-    <section id="status">
-        <div class="section-label">Status</div>
-        <h2 class="section-title">What Works in v0.4</h2>
-        <p class="section-desc">The core holds map state and math. It does not talk to the network and it does not touch the GPU. The Android library fetches over HTTP and draws on Canvas. There is no iOS SDK.</p>
+<section id="status"><div class="container">
+<div class="eyebrow">Status</div>
+<h2 class="section-title">What Works in v0.4</h2>
+<p class="section-desc">The core holds map state and math. It does not talk to the network and it does not touch the GPU. The Android library fetches over HTTP and draws on Canvas. There is no iOS SDK.</p>
+<div aria-label="What Works in v0.4" class="table-scroll" role="region" tabindex="0"><table class="comparison-table">
+<thead>
+<tr>
+<th>Capability</th>
+<th>Status</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Camera, viewport, tile math</td>
+<td class="check">✓ Works</td>
+<td>Web Mercator, zoom, bearing, pitch, visible tile range</td>
+</tr>
+<tr>
+<td>Gesture recognition</td>
+<td class="check">✓ Works</td>
+<td>Pan, and a two-finger pinch that zooms and rotates, with a 5 degree dead zone before rotation starts</td>
+</tr>
+<tr>
+<td>Tile cache</td>
+<td class="check">✓ Works</td>
+<td>In-memory LRU, URL template building, missing-tile queries</td>
+</tr>
+<tr>
+<td>Offline vector store</td>
+<td class="check">✓ Works</td>
+<td>In-memory feature CRUD with sync status and GeoJSON export. Rust API only</td>
+</tr>
+<tr>
+<td>Offline regions and tile packages</td>
+<td class="check">✓ Works</td>
+<td>Tile count, size estimate and enumeration for a bounding box. The Android library downloads and stores regions. The TVPK archive is Rust API only</td>
+</tr>
+<tr>
+<td>Style spec</td>
+<td class="cross">Planned</td>
+<td>Not built. Style structs exist in the core, but nothing reads them and no <code>tv_</code> function reaches them. Each layer name gets a fixed look, overridable per layer</td>
+</tr>
+<tr>
+<td>Turn-by-turn navigation</td>
+<td class="check">✓ Works</td>
+<td>Tracks progress along a route computed elsewhere</td>
+</tr>
+<tr>
+<td>C FFI</td>
+<td class="check">✓ Works</td>
+<td>Map lifecycle, camera, gestures, raster and vector caches, per-layer styling, offline regions, projection, user location, navigation</td>
+</tr>
+<tr>
+<td>HTTP tile fetching</td>
+<td class="check">✓ Android library</td>
+<td>The core has no HTTP client. The Android library fetches over HTTP and caches tiles on disk</td>
+</tr>
+<tr>
+<td>MVT decoding</td>
+<td class="check">✓ Works</td>
+<td>Layers, features, geometry and attributes, placed as screen-space draw commands</td>
+</tr>
+<tr>
+<td>iOS binding and Metal rendering</td>
+<td class="cross">Planned</td>
+<td>Not built. There is no iOS or macOS code</td>
+</tr>
+<tr>
+<td>Vulkan rendering (Android)</td>
+<td class="cross">Planned</td>
+<td>Not built. The Android library draws on Canvas</td>
+</tr>
+<tr>
+<td>Route computation</td>
+<td class="cross">Out of scope</td>
+<td>Use <a href="https://github.com/GeoLang/itinera">Itinera</a> or another routing engine</td>
+</tr>
+</tbody>
+</table></div>
+</div></section>
 
-        <table class="comparison-table">
-            <thead>
-                <tr>
-                    <th>Capability</th>
-                    <th>Status</th>
-                    <th>Notes</th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr>
-                    <td>Camera, viewport, tile math</td>
-                    <td class="check">&#10003; Works</td>
-                    <td>Web Mercator, zoom, bearing, pitch, visible tile range</td>
-                </tr>
-                <tr>
-                    <td>Gesture recognition</td>
-                    <td class="check">&#10003; Works</td>
-                    <td>Pan, and a two-finger pinch that zooms and rotates, with a 5 degree dead zone before rotation starts</td>
-                </tr>
-                <tr>
-                    <td>Tile cache</td>
-                    <td class="check">&#10003; Works</td>
-                    <td>In-memory LRU, URL template building, missing-tile queries</td>
-                </tr>
-                <tr>
-                    <td>Offline vector store</td>
-                    <td class="check">&#10003; Works</td>
-                    <td>In-memory feature CRUD with sync status and GeoJSON export. Rust API only</td>
-                </tr>
-                <tr>
-                    <td>Offline regions and tile packages</td>
-                    <td class="check">&#10003; Works</td>
-                    <td>Tile count, size estimate and enumeration for a bounding box. The Android library downloads and stores regions. The TVPK archive is Rust API only</td>
-                </tr>
-                <tr>
-                    <td>Style spec</td>
-                    <td class="cross">Planned</td>
-                    <td>Not built. Style structs exist in the core, but nothing reads them and no <code>tv_</code> function reaches them. Each layer name gets a fixed look, overridable per layer</td>
-                </tr>
-                <tr>
-                    <td>Turn-by-turn navigation</td>
-                    <td class="check">&#10003; Works</td>
-                    <td>Tracks progress along a route computed elsewhere</td>
-                </tr>
-                <tr>
-                    <td>C FFI</td>
-                    <td class="check">&#10003; Works</td>
-                    <td>Map lifecycle, camera, gestures, raster and vector caches, per-layer styling, offline regions, projection, user location, navigation</td>
-                </tr>
-                <tr>
-                    <td>HTTP tile fetching</td>
-                    <td class="check">&#10003; Android library</td>
-                    <td>The core has no HTTP client. The Android library fetches over HTTP and caches tiles on disk</td>
-                </tr>
-                <tr>
-                    <td>MVT decoding</td>
-                    <td class="check">&#10003; Works</td>
-                    <td>Layers, features, geometry and attributes, placed as screen-space draw commands</td>
-                </tr>
-                <tr>
-                    <td>iOS binding and Metal rendering</td>
-                    <td class="cross">Planned</td>
-                    <td>Not built. There is no iOS or macOS code</td>
-                </tr>
-                <tr>
-                    <td>Vulkan rendering (Android)</td>
-                    <td class="cross">Planned</td>
-                    <td>Not built. The Android library draws on Canvas</td>
-                </tr>
-                <tr>
-                    <td>Route computation</td>
-                    <td class="cross">Out of scope</td>
-                    <td>Use <a href="https://github.com/GeoLang/itinera">Itinera</a> or another routing engine</td>
-                </tr>
-            </tbody>
-        </table>
-    </section>
+<section><div class="container">
+<div class="eyebrow">Ecosystem</div>
+<h2 class="section-title">Part of GeoLang</h2>
+<p class="section-desc">TerraVista decodes MVT with Jung's <code>jung-mvt</code> crate and follows routes from a router such as Itinera.</p>
+<div class="eco-grid">
+<a class="eco-card" href="https://github.com/GeoLang/tiletopia">
+<h4>TileTopia</h4>
+<p>3D Tiles server</p>
+</a>
+<a class="eco-card" href="https://github.com/GeoLang/viewtopia">
+<h4>ViewTopia</h4>
+<p>Web map viewer</p>
+</a>
+<a class="eco-card" href="https://github.com/GeoLang/itinera">
+<h4>Itinera</h4>
+<p>Routing engine</p>
+</a>
+<a class="eco-card" href="https://github.com/GeoLang/geokode">
+<h4>GeoKode</h4>
+<p>Geocoding service</p>
+</a>
+<a class="eco-card" href="https://github.com/GeoLang/terrano">
+<h4>Terrano</h4>
+<p>Raster algebra and terrain</p>
+</a>
+<a class="eco-card" href="https://github.com/GeoLang/ptolemy">
+<h4>Ptolemy</h4>
+<p>Versioned geodatabase</p>
+</a>
+<a class="eco-card" href="https://github.com/GeoLang/jung">
+<h4>Jung</h4>
+<p>Symbology and cartographic rendering</p>
+</a>
+<a class="eco-card" href="https://github.com/GeoLang/geodukt">
+<h4>GeoDukt</h4>
+<p>Data pipeline/ETL</p>
+</a>
+<a class="eco-card" href="https://github.com/GeoLang/geogit">
+<h4>GeoGit</h4>
+<p>Versioned geodata</p>
+</a>
+<a class="eco-card" href="https://github.com/GeoLang/fluvius">
+<h4>Fluvius</h4>
+<p>Real-time streaming</p>
+</a>
+<a class="eco-card" href="https://github.com/GeoLang/panoptes">
+<h4>Panoptes</h4>
+<p>AI feature extraction</p>
+</a>
+<a class="eco-card" href="https://github.com/GeoLang/fenestra">
+<h4>Fenestra</h4>
+<p>OGC services gateway</p>
+</a>
+<a class="eco-card" href="https://github.com/GeoLang/projicio">
+<h4>Projicio</h4>
+<p>CRS/projections</p>
+</a>
+<a class="eco-card" href="https://github.com/GeoLang/topoi">
+<h4>Topoi</h4>
+<p>Computational geometry</p>
+</a>
+<a class="eco-card" href="https://github.com/GeoLang/nubis">
+<h4>Nubis</h4>
+<p>Point cloud processing</p>
+</a>
+</div>
+</div></section>
 
-    <!-- Ecosystem -->
-    <section>
-        <div class="section-label">Ecosystem</div>
-        <h2 class="section-title">Part of GeoLang</h2>
-        <p class="section-desc">TerraVista decodes MVT with Jung's <code>jung-mvt</code> crate and follows routes from a router such as Itinera.</p>
-
-        <div class="eco-grid">
-            <a href="https://github.com/GeoLang/tiletopia" class="eco-card">
-                <h4>TileTopia</h4>
-                <p>3D Tiles server</p>
-            </a>
-            <a href="https://github.com/GeoLang/viewtopia" class="eco-card">
-                <h4>ViewTopia</h4>
-                <p>Web map viewer</p>
-            </a>
-            <a href="https://github.com/GeoLang/itinera" class="eco-card">
-                <h4>Itinera</h4>
-                <p>Routing engine</p>
-            </a>
-            <a href="https://github.com/GeoLang/geokode" class="eco-card">
-                <h4>GeoKode</h4>
-                <p>Geocoding service</p>
-            </a>
-            <a href="https://github.com/GeoLang/terrano" class="eco-card">
-                <h4>Terrano</h4>
-                <p>Raster algebra and terrain</p>
-            </a>
-            <a href="https://github.com/GeoLang/ptolemy" class="eco-card">
-                <h4>Ptolemy</h4>
-                <p>Versioned geodatabase</p>
-            </a>
-            <a href="https://github.com/GeoLang/jung" class="eco-card">
-                <h4>Jung</h4>
-                <p>Symbology and cartographic rendering</p>
-            </a>
-            <a href="https://github.com/GeoLang/geodukt" class="eco-card">
-                <h4>GeoDukt</h4>
-                <p>Data pipeline/ETL</p>
-            </a>
-            <a href="https://github.com/GeoLang/geogit" class="eco-card">
-                <h4>GeoGit</h4>
-                <p>Versioned geodata</p>
-            </a>
-            <a href="https://github.com/GeoLang/fluvius" class="eco-card">
-                <h4>Fluvius</h4>
-                <p>Real-time streaming</p>
-            </a>
-            <a href="https://github.com/GeoLang/panoptes" class="eco-card">
-                <h4>Panoptes</h4>
-                <p>AI feature extraction</p>
-            </a>
-            <a href="https://github.com/GeoLang/fenestra" class="eco-card">
-                <h4>Fenestra</h4>
-                <p>OGC services gateway</p>
-            </a>
-            <a href="https://github.com/GeoLang/projicio" class="eco-card">
-                <h4>Projicio</h4>
-                <p>CRS/projections</p>
-            </a>
-            <a href="https://github.com/GeoLang/topoi" class="eco-card">
-                <h4>Topoi</h4>
-                <p>Computational geometry</p>
-            </a>
-            <a href="https://github.com/GeoLang/nubis" class="eco-card">
-                <h4>Nubis</h4>
-                <p>Point cloud processing</p>
-            </a>
-        </div>
-    </section>
-
-    <!-- Getting Started -->
-    <section>
-        <div class="section-label">Quick Start</div>
-        <h2 class="section-title">Build from Source</h2>
-        <p class="section-desc">Build and test the Rust workspace, then cross-compile the C ABI for Android. The Gradle build is in the Android README.</p>
-
-        <div class="code-block" style="max-width: 700px;">
-            <div class="code-header">
-                <span>Terminal</span>
-                <span class="code-lang">bash</span>
-            </div>
-            <pre><span class="cm"># Clone</span>
+<section><div class="container">
+<div class="eyebrow">Quick Start</div>
+<h2 class="section-title">Build from Source</h2>
+<p class="section-desc">Build and test the Rust workspace, then cross-compile the C ABI for Android. The Gradle build is in the Android README.</p>
+<div class="code-block" style="max-width: 700px;">
+<div class="code-header">
+<span>Terminal</span>
+<span class="code-lang">bash</span>
+</div>
+<pre><span class="cm"># Clone</span>
 git clone https://github.com/GeoLang/terravista.git
 <span class="kw">cd</span> terravista
 
@@ -935,17 +358,25 @@ cargo test --all
 <span class="cm"># Build the C ABI for Android, needs ANDROID_NDK_HOME and a linker config</span>
 rustup target add aarch64-linux-android
 cargo build --target aarch64-linux-android -p terravista-ffi --release</pre>
-        </div>
-    </section>
+</div>
+</div></section>
+</main>
 
-    <!-- Footer -->
-    <footer>
-        <p>
-            TerraVista is part of <a href="https://github.com/GeoLang">GeoLang</a>, an open-source geospatial platform.
+<footer class="site-footer">
+    <div class="footer-inner container">
+        <div>
+<p>
+            TerraVista is part of <a href="/">GeoLang</a>, an open-source geospatial platform.
         </p>
-        <p style="margin-top: 0.5rem; color: var(--text-tertiary);">
-            &copy; 2026 Grok Image Compression Inc. Licensed under AGPL-3.0-or-later.
+<p style="margin-top: 0.5rem; color: var(--muted);">
+            © 2026 Grok Image Compression Inc. Licensed under AGPL-3.0-or-later.
         </p>
-    </footer>
+        </div>
+        <div class="footer-links">
+            <a href="/#projects">All projects</a>
+            <a href="https://github.com/GeoLang/terravista/blob/master/LICENSE">License</a>
+        </div>
+    </div>
+</footer>
 </body>
 </html>
