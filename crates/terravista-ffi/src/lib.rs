@@ -17,7 +17,7 @@ use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use terravista_core::camera::{Camera, TileCoord, Viewport};
+use terravista_core::camera::{Camera, MAX_TILE_ZOOM, TileCoord, Viewport};
 use terravista_core::gesture::{GestureRecognizer, GestureResult, TouchEvent, TouchPoint};
 use terravista_core::location::{Coordinate, TrackingMode};
 use terravista_core::mvt::{VectorTile, decode_tile};
@@ -32,6 +32,7 @@ use terravista_core::tile_cache::{CacheConfig, OfflineRegion, TileCache, TileDat
 pub struct TvMapState {
     camera: Camera,
     viewport: Viewport,
+    max_tile_zoom: u8,
     gesture: GestureRecognizer,
     tile_cache: TileCache,
     /// Filled by `tv_map_visible_tile_count`, read by `tv_map_visible_tile_at`.
@@ -73,6 +74,7 @@ pub extern "C" fn tv_map_create(
     let state = Box::new(TvMapState {
         camera: Camera::default(),
         viewport: Viewport::new(width, height, device_pixel_ratio),
+        max_tile_zoom: MAX_TILE_ZOOM,
         gesture: GestureRecognizer::new(),
         tile_cache: TileCache::new(CacheConfig::default()),
         placements: Vec::new(),
@@ -192,6 +194,17 @@ pub unsafe extern "C" fn tv_map_set_viewport(
     }
 }
 
+/// Set the deepest zoom the tile source serves (0-22).
+///
+/// # Safety
+/// `state` must be a valid pointer.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tv_map_set_max_tile_zoom(state: *mut TvMapState, max_tile_zoom: u8) {
+    if let Some(s) = unsafe { state.as_mut() } {
+        s.max_tile_zoom = max_tile_zoom.min(MAX_TILE_ZOOM);
+    }
+}
+
 /// Get current bearing in degrees.
 ///
 /// # Safety
@@ -252,7 +265,7 @@ pub unsafe extern "C" fn tv_map_tile_range(
     let range = s
         .camera
         .visible_bounds(&s.viewport)
-        .tile_range(s.camera.tile_zoom_for(&s.viewport));
+        .tile_range(s.camera.tile_zoom_for(&s.viewport, s.max_tile_zoom));
     *out = TvTileRange {
         zoom: range.zoom,
         x_min: range.x_min,
@@ -309,7 +322,7 @@ pub unsafe extern "C" fn tv_map_visible_tile_count(state: *mut TvMapState) -> u3
     let Some(s) = (unsafe { state.as_mut() }) else {
         return 0;
     };
-    s.placements = visible_tiles(&s.camera, &s.viewport);
+    s.placements = visible_tiles(&s.camera, &s.viewport, s.max_tile_zoom);
     s.placements.len() as u32
 }
 
@@ -819,7 +832,7 @@ pub unsafe extern "C" fn tv_map_vector_frame(state: *mut TvMapState) -> u32 {
     let Some(s) = (unsafe { state.as_mut() }) else {
         return 0;
     };
-    s.placements = visible_tiles(&s.camera, &s.viewport);
+    s.placements = visible_tiles(&s.camera, &s.viewport, s.max_tile_zoom);
     s.vector.features.clear();
     s.vector.coords.clear();
     s.vector.rings.clear();
@@ -2285,6 +2298,30 @@ mod tests {
 
         assert!(!unsafe { tv_map_visible_bounds(std::ptr::null(), &mut bounds) });
         assert!(!unsafe { tv_map_visible_bounds(state, std::ptr::null_mut()) });
+        unsafe { tv_map_destroy(state) };
+    }
+
+    #[test]
+    fn test_tiles_stop_at_the_zoom_the_source_serves() {
+        let state = map();
+        unsafe {
+            tv_map_set_zoom(state, 18.0);
+            tv_map_set_max_tile_zoom(state, 19);
+        }
+        let mut range = TvTileRange {
+            zoom: 0,
+            x_min: 0,
+            x_max: 0,
+            y_min: 0,
+            y_max: 0,
+        };
+        assert!(unsafe { tv_map_tile_range(state, &mut range) });
+        assert_eq!(range.zoom, 19);
+
+        // at density 3 a zoom 18 tile is 768 device pixels wide, and a zoom 19 one half that
+        let tile = first_visible_tile(state);
+        assert_eq!(tile.z, 19);
+        assert!((tile.size - 384.0).abs() < 0.01, "size {}", tile.size);
         unsafe { tv_map_destroy(state) };
     }
 

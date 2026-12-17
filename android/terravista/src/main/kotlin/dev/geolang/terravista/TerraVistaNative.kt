@@ -68,6 +68,8 @@ internal object TerraVistaNative {
         xys: FloatArray,
     ): Boolean
 
+    @JvmStatic external fun setMaxTileZoom(handle: Long, maxTileZoom: Int)
+
     @JvmStatic external fun setTileUrl(handle: Long, template: String)
     @JvmStatic external fun tileUrl(handle: Long, z: Int, x: Int, y: Int): String?
     @JvmStatic external fun cachePut(

@@ -127,6 +127,7 @@ transform `TilePlacement` cannot express.
 - Step instructions, distance to the next step and total distance remaining
 - Off-route when a fix is more than 50 m from the route. The threshold is fixed
 - Arrived when on the last step and within 20 m of the end
+- A first fix on the last 50 m of the route is off-route, unless it is also within 50 m of the start
 - The core `Maneuver` enum has Depart, Turn, Slight and Sharp left and right, UTurn, Straight, Merge, RampLeft, RampRight, Roundabout and Arrive. The C ABI carries instruction text only
 
 ### Location
@@ -262,6 +263,10 @@ typedef struct {
     uint8_t z; uint32_t x, y;
     float screen_x, screen_y, size;  // device pixels
 } TvTilePlacement;
+
+// Deepest zoom the tile source serves, clamped to 0 to 22, 22 by default.
+// Past it the placements stay at this zoom and `size` grows.
+void tv_map_set_max_tile_zoom(TvMapState* state, uint8_t max_tile_zoom);
 
 bool tv_map_tile_range(const TvMapState* state, TvTileRange* out);
 

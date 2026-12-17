@@ -7,6 +7,7 @@
         <attr name="tvBearing" format="float" />
         <attr name="tvMinZoom" format="float" />
         <attr name="tvMaxZoom" format="float" />
+        <attr name="tvMaxTileZoom" format="integer" />
         <attr name="tvTileUrlTemplate" format="string" />
         <attr name="tvVectorTileUrlTemplate" format="string" />
     </declare-styleable>

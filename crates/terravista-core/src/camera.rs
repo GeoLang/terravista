@@ -87,9 +87,11 @@ impl Camera {
 
     /// Integer tile zoom biased by device pixel ratio, so one 256 px tile lands
     /// on 256 device pixels instead of being upscaled and blurred.
-    pub fn tile_zoom_for(&self, viewport: &Viewport) -> u8 {
+    pub fn tile_zoom_for(&self, viewport: &Viewport, max_tile_zoom: u8) -> u8 {
         let bias = (viewport.device_pixel_ratio.max(0.01) as f64).log2();
-        (self.zoom + bias).round().clamp(0.0, 22.0) as u8
+        (self.zoom + bias)
+            .round()
+            .clamp(0.0, f64::from(max_tile_zoom)) as u8
     }
 
     /// Web Mercator world size in device pixels at the current zoom.
@@ -291,6 +293,8 @@ impl TileCoord {
     }
 }
 
+pub const MAX_TILE_ZOOM: u8 = 22;
+
 /// Maximum latitude representable in Web Mercator.
 pub const MAX_LATITUDE: f64 = 85.051_129;
 
@@ -428,12 +432,24 @@ mod tests {
     #[test]
     fn test_tile_zoom_is_density_biased() {
         let cam = Camera::new(Coordinate::new(51.5, -0.1), 12.0);
-        assert_eq!(cam.tile_zoom_for(&Viewport::new(1080, 2280, 1.0)), 12);
-        assert_eq!(cam.tile_zoom_for(&Viewport::new(1080, 2280, 2.0)), 13);
-        assert_eq!(cam.tile_zoom_for(&Viewport::new(1080, 2280, 4.0)), 14);
+        assert_eq!(
+            cam.tile_zoom_for(&Viewport::new(1080, 2280, 1.0), MAX_TILE_ZOOM),
+            12
+        );
+        assert_eq!(
+            cam.tile_zoom_for(&Viewport::new(1080, 2280, 2.0), MAX_TILE_ZOOM),
+            13
+        );
+        assert_eq!(
+            cam.tile_zoom_for(&Viewport::new(1080, 2280, 4.0), MAX_TILE_ZOOM),
+            14
+        );
         // still clamped at the top of the range
         let deep = Camera::new(Coordinate::new(51.5, -0.1), 22.0);
-        assert_eq!(deep.tile_zoom_for(&Viewport::new(1080, 2280, 3.0)), 22);
+        assert_eq!(
+            deep.tile_zoom_for(&Viewport::new(1080, 2280, 3.0), MAX_TILE_ZOOM),
+            22
+        );
     }
 
     /// A rotated viewport covers ground outside its unrotated box.
@@ -485,8 +501,8 @@ mod tests {
 
         let vp = Viewport::new(1080, 2280, 3.0);
         let cam = Camera::new(Coordinate::new(51.5, -0.1), 12.0);
-        let tiles = visible_tiles(&cam, &vp);
-        let zoom = cam.tile_zoom_for(&vp);
+        let tiles = visible_tiles(&cam, &vp, MAX_TILE_ZOOM);
+        let zoom = cam.tile_zoom_for(&vp, MAX_TILE_ZOOM);
         let n = 2u32.pow(u32::from(zoom));
 
         for t in &tiles {

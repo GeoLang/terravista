@@ -88,6 +88,7 @@ extern void tv_map_destroy(TvMapState *state);
 extern void tv_map_set_center(TvMapState *state, double lat, double lon);
 extern void tv_map_set_zoom(TvMapState *state, double zoom);
 extern void tv_map_set_viewport(TvMapState *state, uint32_t w, uint32_t h, float dpr);
+extern void tv_map_set_max_tile_zoom(TvMapState *state, uint8_t max_tile_zoom);
 extern double tv_map_get_zoom(const TvMapState *state);
 extern double tv_map_get_center_lat(const TvMapState *state);
 extern double tv_map_get_center_lon(const TvMapState *state);
@@ -193,6 +194,12 @@ JNIEXPORT void JNICALL FN(setViewport)(JNIEnv *env, jclass c, jlong h, jint w, j
     (void)env;
     (void)c;
     tv_map_set_viewport(STATE(h), (uint32_t)w, (uint32_t)ht, dpr);
+}
+
+JNIEXPORT void JNICALL FN(setMaxTileZoom)(JNIEnv *env, jclass c, jlong h, jint max_tile_zoom) {
+    (void)env;
+    (void)c;
+    tv_map_set_max_tile_zoom(STATE(h), (uint8_t)max_tile_zoom);
 }
 
 JNIEXPORT jdouble JNICALL FN(getZoom)(JNIEnv *env, jclass c, jlong h) {

@@ -63,15 +63,6 @@ class RegionDownload internal constructor() {
     }
 }
 
-/** One tile to download: which source it belongs to and where it comes from. */
-internal class RegionTile(
-    val source: String,
-    val z: Int,
-    val x: Int,
-    val y: Int,
-    val url: String,
-)
-
 /**
  * Regions pinned to disk, under the app's files directory so the system never
  * reclaims them.
@@ -80,7 +71,10 @@ internal class RegionTile(
  * named for a hash of the region's name and holds the metadata that names it
  * properly.
  */
-internal class RegionStore(private val root: File, private val fetcher: TileFetcher) {
+internal class RegionStore(
+    private val root: File,
+    private val fetch: (String) -> ByteArray?,
+) {
 
     private companion object {
         const val TAG = "TerraVista"
@@ -97,9 +91,11 @@ internal class RegionStore(private val root: File, private val fetcher: TileFetc
     @Volatile
     private var directories: Array<File>? = null
 
-    fun read(source: String, z: Int, x: Int, y: Int): ByteArray? {
+    fun read(tile: SourceTile): ByteArray? {
         for (region in regionDirectories()) {
-            readTile(File(region, source), z, x, y)?.let { return it }
+            readTile(File(region, tile.source), tile.z, tile.x, tile.y)
+                ?.takeIf(tile.isReadable)
+                ?.let { return it }
         }
         return null
     }
@@ -118,7 +114,7 @@ internal class RegionStore(private val root: File, private val fetcher: TileFetc
      */
     fun download(
         region: OfflineRegion,
-        tiles: List<RegionTile>,
+        tiles: List<SourceTile>,
         download: RegionDownload,
         listener: RegionDownloadListener?,
     ) {
@@ -137,7 +133,7 @@ internal class RegionStore(private val root: File, private val fetcher: TileFetc
         val work = tiles.map { tile ->
             Callable {
                 if (download.isCancelled) return@Callable
-                if (fetch(directory, tile)) {
+                if (store(directory, tile)) {
                     val done = completed.incrementAndGet()
                     if (done % PROGRESS_EVERY == 0) {
                         report(listener, done, failed.get(), total)
@@ -164,16 +160,11 @@ internal class RegionStore(private val root: File, private val fetcher: TileFetc
         main.post { listener?.onFinished(saved) }
     }
 
-    private fun fetch(directory: File, tile: RegionTile): Boolean {
+    private fun store(directory: File, tile: SourceTile): Boolean {
         val source = File(directory, tile.source)
-        if (readTile(source, tile.z, tile.x, tile.y) != null) return true
-        return try {
-            val body = fetcher.get(tile.url) ?: return false
-            writeTile(source, tile.z, tile.x, tile.y, body)
-        } catch (e: IOException) {
-            Log.w(TAG, "region tile ${tile.z}/${tile.x}/${tile.y} failed: $e")
-            false
-        }
+        if (readTile(source, tile.z, tile.x, tile.y)?.let(tile.isReadable) == true) return true
+        val body = fetchReadable(fetch, tile) ?: return false
+        return writeTile(source, tile.z, tile.x, tile.y, body)
     }
 
     private fun report(listener: RegionDownloadListener?, completed: Int, failed: Int, total: Int) {

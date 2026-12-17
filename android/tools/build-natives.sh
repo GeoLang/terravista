@@ -43,16 +43,16 @@ done
 
 echo
 echo "prebuilt natives:"
-fail=0
-find "$JNI_LIBS" -name '*.so' | sort | while read -r so; do
+misaligned=0
+for so in "$JNI_LIBS"/*/*.so; do
     # every LOAD segment must be at least 16 KB aligned
-    bad=$("$NDK_BIN/llvm-readelf" -l "$so" |
-        awk '$1 == "LOAD" { if (strtonum($NF) < 16384) print $NF }')
-    if [ -n "$bad" ]; then
-        printf '  %-46s %6s  NOT 16K ALIGNED\n' "${so#"$JNI_LIBS/"}" "$(du -h "$so" | cut -f1)"
-        fail=1
-    else
-        printf '  %-46s %6s  16K aligned\n' "${so#"$JNI_LIBS/"}" "$(du -h "$so" | cut -f1)"
-    fi
+    verdict="16K aligned"
+    while read -r alignment; do
+        if ((alignment < 16384)); then verdict="NOT 16K ALIGNED"; fi
+    done < <("$NDK_BIN/llvm-readelf" -l "$so" | awk '$1 == "LOAD" { print $NF }')
+    if [ "$verdict" != "16K aligned" ]; then misaligned=1; fi
+    printf '  %-46s %6s  %s\n' "${so#"$JNI_LIBS/"}" "$(du -h "$so" | cut -f1)" "$verdict"
 done
-exit $fail
+if ((misaligned)); then exit 1; fi
+
+"$HERE/native-source-hash.sh" > "$HERE/native-source.sha256"

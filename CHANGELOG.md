@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- 2026-12-17: a first fix on the last 50 m of a route is `OFF_ROUTE` unless it is
+  also within 50 m of the start. On a route that ends near its start, a driver
+  leaving a car park beside the end was told `ARRIVED`.
+- 2026-12-17: twisting two fingers turns the map with the fingers. It turned the
+  opposite way.
+- 2026-12-17: the map is no longer blank past the last zoom the source serves.
+  `MapView.maxTileZoom` is that zoom, 19 by default, and the map enlarges its
+  tiles past it. On a density 3 phone at zoom 18 the map asked OpenStreetMap for
+  zoom 20, which it does not serve. A tile that cannot be had is drawn from its
+  nearest parent on disk or on the network, so a region saved for zooms 12 to 14
+  draws at zoom 14 with no signal.
+- 2026-12-17: changing the basemap while tiles load no longer saves the old
+  basemap's tiles as the new one's.
+- 2026-12-17: an error page or an empty body answered with a 200 is no longer
+  saved as a tile. It left a hole in the map, and in a saved region, for good. One
+  already on disk is fetched again.
+- 2026-12-17: CI builds the Android libraries, compares their symbols with the
+  committed ones, and fails when the committed ones were built from other source.
+  `build-natives.sh` fails on a library that is not 16 KB aligned. It printed the
+  fault and exited 0.
+
 ## [0.4.1] - 2026-12-17
 
 - 2026-12-17: navigation reports arrival within 20 m of the end of the route.

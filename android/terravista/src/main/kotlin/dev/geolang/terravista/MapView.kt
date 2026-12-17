@@ -48,6 +48,7 @@ class MapView @JvmOverloads constructor(
         const val MAX_DECODED_TILES = 128
         const val MAX_PARENT_LEVELS = 4
         const val FETCH_THREADS = 4
+        const val DEEPEST_TILE_ZOOM = 22
         const val DEFAULT_TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
 
         const val TILE_CACHE_DIR = "terravista-tiles"
@@ -72,8 +73,9 @@ class MapView @JvmOverloads constructor(
     )
     private val regionStore = RegionStore(
         File(context.applicationContext.filesDir, REGION_DIR),
-        tiles,
+        tiles::get,
     )
+    private val tileLoader = TileLoader(regionStore, tileStore, tiles::get)
     private val downloads = CopyOnWriteArrayList<RegionDownload>()
 
     /** Which disk directory each source's tiles live in. */
@@ -136,6 +138,20 @@ class MapView @JvmOverloads constructor(
             clampZoomIntoRange()
         }
 
+    // tile.openstreetmap.org serves nothing past zoom 19
+    var maxTileZoom: Int = 19
+        set(value) {
+            require(value in 0..DEEPEST_TILE_ZOOM) {
+                "maxTileZoom is $value, outside 0 to $DEEPEST_TILE_ZOOM"
+            }
+            field = value
+            synchronized(sdk) {
+                if (handle == 0L) return@synchronized
+                TerraVistaNative.setMaxTileZoom(handle, value)
+            }
+            invalidate()
+        }
+
     /**
      * XYZ tile template, for example `https://tile.example.com/{z}/{x}/{y}.png`.
      *
@@ -145,8 +161,8 @@ class MapView @JvmOverloads constructor(
     var tileUrlTemplate: String = DEFAULT_TILE_URL
         set(value) {
             field = value
-            rasterSource = sourceKey(value)
             synchronized(sdk) {
+                rasterSource = sourceKey(value)
                 if (handle == 0L) return@synchronized
                 TerraVistaNative.setTileUrl(handle, value)
                 TerraVistaNative.cacheClear(handle)
@@ -167,8 +183,8 @@ class MapView @JvmOverloads constructor(
     var vectorTileUrlTemplate: String? = null
         set(value) {
             field = value
-            vectorSource = value?.let { sourceKey(it) }
             synchronized(sdk) {
+                vectorSource = value?.let { sourceKey(it) }
                 if (handle == 0L) return@synchronized
                 TerraVistaNative.setVectorTileUrl(handle, value ?: "")
                 TerraVistaNative.vectorCacheClear(handle)
@@ -376,10 +392,9 @@ class MapView @JvmOverloads constructor(
     }
 
     /** The region's tiles and where each comes from, from the core's enumerator. */
-    private fun planRegionTiles(region: OfflineRegion): List<RegionTile> {
-        val vectorSource = this.vectorSource
+    private fun planRegionTiles(region: OfflineRegion): List<SourceTile> {
         val zxy = IntArray(3)
-        val planned = ArrayList<RegionTile>()
+        val planned = ArrayList<SourceTile>()
 
         synchronized(sdk) {
             if (handle == 0L) return emptyList()
@@ -395,14 +410,8 @@ class MapView @JvmOverloads constructor(
             for (i in 0 until count) {
                 if (!TerraVistaNative.regionTileAt(handle, i, zxy)) continue
                 val (z, x, y) = Triple(zxy[0], zxy[1], zxy[2])
-                TerraVistaNative.tileUrl(handle, z, x, y)?.let {
-                    planned.add(RegionTile(rasterSource, z, x, y, it))
-                }
-                if (vectorSource != null) {
-                    TerraVistaNative.vectorTileUrl(handle, z, x, y)?.let {
-                        planned.add(RegionTile(vectorSource, z, x, y, it))
-                    }
-                }
+                rasterTileLocked(z, x, y)?.let { planned.add(it) }
+                vectorTileLocked(z, x, y)?.let { planned.add(it) }
             }
             // the plan is a copy in the core, and the tasks are the copy that matters
             TerraVistaNative.regionClear(handle)
@@ -554,6 +563,7 @@ class MapView @JvmOverloads constructor(
                 initialBearing = a.getFloat(R.styleable.MapView_tvBearing, 0f).toDouble()
                 minZoom = a.getFloat(R.styleable.MapView_tvMinZoom, 0f).toDouble()
                 maxZoom = a.getFloat(R.styleable.MapView_tvMaxZoom, 18f).toDouble()
+                maxTileZoom = a.getInt(R.styleable.MapView_tvMaxTileZoom, maxTileZoom)
                 a.getString(R.styleable.MapView_tvTileUrlTemplate)?.let { template = it }
                 vectorTemplate = a.getString(R.styleable.MapView_tvVectorTileUrlTemplate)
             } finally {
@@ -566,6 +576,7 @@ class MapView @JvmOverloads constructor(
             TerraVistaNative.setCenter(handle, latitude, longitude)
             TerraVistaNative.setZoom(handle, initialZoom.coerceIn(minZoom, maxZoom))
             TerraVistaNative.setBearing(handle, initialBearing)
+            TerraVistaNative.setMaxTileZoom(handle, maxTileZoom)
         }
         // through the setters, so the core and the properties agree from the start
         tileUrlTemplate = template
@@ -655,20 +666,8 @@ class MapView @JvmOverloads constructor(
             val z = zxy[0]
             val x = zxy[1]
             val y = zxy[2]
-            val key = tileKey(z, x, y)
-            var bitmap = decoded[key]
-
-            if (bitmap == null) {
-                val bytes = synchronized(sdk) {
-                    if (handle == 0L) null else TerraVistaNative.cacheGet(handle, z, x, y)
-                }
-                if (bytes != null) {
-                    bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                    if (bitmap != null) decoded[key] = bitmap
-                } else {
-                    requestTile(z, x, y, key)
-                }
-            }
+            val bitmap = heldBitmap(z, x, y)
+            if (bitmap == null) requestTile(z, x, y)
 
             dst.set(xys[0], xys[1], xys[0] + xys[2], xys[1] + xys[2])
             if (bitmap != null) {
@@ -677,7 +676,7 @@ class MapView @JvmOverloads constructor(
                 drawParentTile(canvas, z, x, y)
             }
 
-            if (vectorTileUrlTemplate != null) requestVectorTile(z, x, y, key)
+            if (vectorTileUrlTemplate != null) requestVectorTile(z, x, y)
         }
 
         drawVectorFeatures(canvas)
@@ -812,14 +811,23 @@ class MapView @JvmOverloads constructor(
         canvas.drawCircle(x, y, dotRadius, dotPaint)
     }
 
+    private fun heldBitmap(z: Int, x: Int, y: Int): Bitmap? {
+        val key = tileKey(z, x, y)
+        decoded[key]?.let { return it }
+        val bytes = synchronized(sdk) {
+            if (handle == 0L) null else TerraVistaNative.cacheGet(handle, z, x, y)
+        } ?: return null
+        return decodeImage(bytes)?.also { decoded[key] = it }
+    }
+
     /**
-     * Blit the matching crop of an already-decoded lower-zoom tile, so panning
+     * Blit the matching crop of a lower-zoom tile held in memory, so panning
      * and over-zooming show blurry map instead of blank space.
      */
     private fun drawParentTile(canvas: Canvas, z: Int, x: Int, y: Int) {
         for (up in 1..MAX_PARENT_LEVELS) {
             if (z - up < 0) return
-            val parent = decoded[tileKey(z - up, x shr up, y shr up)] ?: continue
+            val parent = heldBitmap(z - up, x shr up, y shr up) ?: continue
 
             val span = 1 shl up
             val cell = parent.width / span
@@ -834,33 +842,15 @@ class MapView @JvmOverloads constructor(
 
     // ── Tiles ────────────────────────────────────────────────────────────────
 
-    private fun requestTile(z: Int, x: Int, y: Int, key: Long) {
-        if (!inFlight.add(key)) return
+    private fun requestTile(z: Int, x: Int, y: Int) {
+        val key = tileKey(z, x, y)
+        if (fetchers.isShutdown || !inFlight.add(key)) return
 
-        val url = synchronized(sdk) {
-            if (handle == 0L) null else TerraVistaNative.tileUrl(handle, z, x, y)
-        }
-        if (url.isNullOrEmpty()) {
-            inFlight.remove(key)
-            return
-        }
-
-        if (fetchers.isShutdown) {
-            inFlight.remove(key)
-            return
-        }
-
+        val candidates = synchronized(sdk) { tileAndMissingParentsLocked(z, x, y) }
         fetchers.submit {
             try {
-                val body = loadTile(rasterSource, url, z, x, y)
-                if (body != null) {
-                    synchronized(sdk) {
-                        if (handle != 0L) {
-                            TerraVistaNative.cachePut(handle, z, x, y, body, "image/png")
-                        }
-                    }
-                    postInvalidate()
-                }
+                val loaded = tileLoader.loadFirstAvailable(candidates)
+                if (loaded != null && holdRasterTile(loaded)) postInvalidate()
             } catch (e: Exception) {
                 Log.w(TAG, "tile $z/$x/$y failed: $e")
             } finally {
@@ -869,48 +859,76 @@ class MapView @JvmOverloads constructor(
         }
     }
 
-    /**
-     * A tile from the nearest place that has it: a downloaded region first,
-     * then the ambient cache, then the network, which fills the cache on the
-     * way back.
-     */
-    private fun loadTile(source: String, url: String, z: Int, x: Int, y: Int): ByteArray? {
-        regionStore.read(source, z, x, y)?.let { return it }
-        tileStore.read(source, z, x, y)?.let { return it }
-        val body = tiles.get(url) ?: return null
-        tileStore.write(source, z, x, y, body)
-        return body
+    private fun tileAndMissingParentsLocked(z: Int, x: Int, y: Int): List<SourceTile> {
+        val candidates = ArrayList<SourceTile>()
+        for (up in 0..minOf(MAX_PARENT_LEVELS, z)) {
+            if (up > 0 && heldBitmap(z - up, x shr up, y shr up) != null) break
+            rasterTileLocked(z - up, x shr up, y shr up)?.let { candidates.add(it) }
+        }
+        return candidates
     }
 
-    private fun requestVectorTile(z: Int, x: Int, y: Int, key: Long) {
-        val held = synchronized(sdk) {
-            handle == 0L || TerraVistaNative.vectorCacheHas(handle, z, x, y)
-        }
-        if (held || !vectorInFlight.add(key)) return
+    private fun holdRasterTile(loaded: LoadedTile): Boolean = synchronized(sdk) {
+        val tile = loaded.tile
+        handle != 0L &&
+            tile.source == rasterSource &&
+            TerraVistaNative.cachePut(handle, tile.z, tile.x, tile.y, loaded.body, "image/png")
+    }
 
-        val url = synchronized(sdk) {
-            if (handle == 0L) null else TerraVistaNative.vectorTileUrl(handle, z, x, y)
-        }
-        val source = vectorSource
-        if (url.isNullOrEmpty() || source == null || fetchers.isShutdown) {
-            vectorInFlight.remove(key)
-            return
-        }
+    private fun requestVectorTile(z: Int, x: Int, y: Int) {
+        val key = tileKey(z, x, y)
+        val tile = synchronized(sdk) {
+            if (handle == 0L || TerraVistaNative.vectorCacheHas(handle, z, x, y)) {
+                null
+            } else {
+                vectorTileLocked(z, x, y)
+            }
+        } ?: return
+        if (fetchers.isShutdown || !vectorInFlight.add(key)) return
 
         fetchers.submit {
             try {
-                val body = loadTile(source, url, z, x, y)
-                if (body != null) {
-                    val ok = synchronized(sdk) {
-                        handle != 0L && TerraVistaNative.vectorCachePut(handle, z, x, y, body)
-                    }
-                    if (ok) postInvalidate() else Log.w(TAG, "vector tile $z/$x/$y did not decode")
-                }
+                val loaded = tileLoader.loadFirstAvailable(listOf(tile))
+                if (loaded != null && holdVectorTile(loaded)) postInvalidate()
             } catch (e: Exception) {
                 Log.w(TAG, "vector tile $z/$x/$y failed: $e")
             } finally {
                 vectorInFlight.remove(key)
             }
+        }
+    }
+
+    private fun holdVectorTile(loaded: LoadedTile): Boolean = synchronized(sdk) {
+        val tile = loaded.tile
+        handle != 0L &&
+            tile.source == vectorSource &&
+            TerraVistaNative.vectorCachePut(handle, tile.z, tile.x, tile.y, loaded.body)
+    }
+
+    private fun rasterTileLocked(z: Int, x: Int, y: Int): SourceTile? {
+        if (handle == 0L) return null
+        val url = TerraVistaNative.tileUrl(handle, z, x, y)
+        if (url.isNullOrEmpty()) return null
+        return SourceTile(rasterSource, z, x, y, url) { decodeImage(it) != null }
+    }
+
+    private fun vectorTileLocked(z: Int, x: Int, y: Int): SourceTile? {
+        if (handle == 0L) return null
+        val source = vectorSource ?: return null
+        val url = TerraVistaNative.vectorTileUrl(handle, z, x, y)
+        if (url.isNullOrEmpty()) return null
+        return SourceTile(source, z, x, y, url, ::isVectorTile)
+    }
+
+    private fun decodeImage(bytes: ByteArray): Bitmap? =
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+
+    private fun isVectorTile(bytes: ByteArray): Boolean {
+        val scratch = TerraVistaNative.create(1, 1, 1f)
+        try {
+            return TerraVistaNative.vectorCachePut(scratch, 0, 0, 0, bytes)
+        } finally {
+            TerraVistaNative.destroy(scratch)
         }
     }
 

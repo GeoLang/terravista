@@ -67,6 +67,7 @@ class MainActivity : Activity() {
 | `bearing` | rotation in degrees, 0 is north up |
 | `minZoom` / `maxZoom` | zoom limits, default 0 and 18 |
 | `tileUrlTemplate` | XYZ template, default OpenStreetMap |
+| `maxTileZoom` | deepest zoom the tile source serves, default 19 |
 | `vectorTileUrlTemplate` | XYZ template for MVT tiles, null for none |
 | `setLayerStyle(name, fill, stroke, width)` | how one vector layer draws |
 | `visibleVectorLayers` | layer names in the last drawn vector frame |
@@ -83,7 +84,7 @@ class MainActivity : Activity() {
 | `destroy()` | free the native map, idempotent |
 
 XML attributes mirror these: `tvCenterLatitude`, `tvCenterLongitude`, `tvZoom`,
-`tvBearing`, `tvMinZoom`, `tvMaxZoom`, `tvTileUrlTemplate`,
+`tvBearing`, `tvMinZoom`, `tvMaxZoom`, `tvMaxTileZoom`, `tvTileUrlTemplate`,
 `tvVectorTileUrlTemplate`.
 
 Changing `tileUrlTemplate` drops every cached tile, because the cache is keyed by
@@ -204,8 +205,9 @@ val progress = map.updateNavigation(fix.latitude, fix.longitude)
 `updateNavigation` is separate from `setUserLocation`, so feed each fix to both
 when the app wants the dot and navigation. `NavProgress` holds the status
 (`ON_ROUTE`, `OFF_ROUTE` past 50 m from the route ahead, `ARRIVED`), the step index, the
-distances in metres and the current instruction. The route line itself is not
-drawn.
+distances in metres and the current instruction. A first fix on the last 50 m of
+the route is `OFF_ROUTE` unless it is also within 50 m of the start. The route
+line itself is not drawn.
 
 ## Tile sources
 
@@ -215,9 +217,12 @@ Default is `https://tile.openstreetmap.org/{z}/{x}/{y}.png`. Respect the
 
 The core asks for tiles at `round(zoom + log2(density))`, so a 2.6x screen at camera
 zoom 12 fetches z13 and one tile lands on 256 device pixels instead of being upscaled.
-While a tile is missing, the map draws an upscaled crop of a parent tile up to four
-levels up. Zooming past what your source serves shows blurred tiles, not blank
-space.
+It never asks past `maxTileZoom`, and enlarges the tiles of that zoom instead. Set
+it to the last zoom your source serves. It applies to the vector source too.
+
+When a tile cannot be had, the map loads the nearest parent up to four levels up,
+from disk or the network, and draws an upscaled crop of it. An answer that is not an
+image or a vector tile counts as a missing tile and is not saved.
 
 ## Build from source
 
@@ -239,7 +244,7 @@ JAVA_HOME=/path/to/jdk-21 ./gradlew :terravista:assembleRelease
 
 `terravista/src/main/jniLibs/*/*.so` are **committed prebuilt**, because JitPack has
 no Rust toolchain and could not otherwise produce them. Rebuild after any change to
-`crates/terravista-ffi` or the JNI glue, then commit the result:
+`crates/*/src`, a `Cargo.toml` or the JNI glue, then commit the result:
 
 ```bash
 ./tools/build-natives.sh
@@ -250,6 +255,10 @@ ABIs, and verifies every LOAD segment is 16 KB aligned. Android 15 and later req
 that alignment, and devices with 16 KB pages refuse to load anything else. Neither
 rustc nor a bare clang link does it by default, so the script passes
 `-Wl,-z,max-page-size=16384`.
+
+The script also writes a hash of those sources to `tools/native-source.sha256`. CI
+fails when the hash does not match the source, so commit it with the libraries. A
+change to `Cargo.lock` alone is not in the hash.
 
 Needs `ANDROID_NDK_HOME` (default `~/android-ndk-r27c`), `cargo-ndk`, and the
 `aarch64-linux-android` and `x86_64-linux-android` Rust targets.

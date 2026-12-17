@@ -129,7 +129,10 @@ impl GestureRecognizer {
                                     self.rotating = true;
                                 }
                                 if self.rotating {
-                                    shortest_angle(turned - (camera.bearing - self.initial_bearing))
+                                    // the host draws the map turned by minus the bearing
+                                    shortest_angle(
+                                        -turned - (camera.bearing - self.initial_bearing),
+                                    )
                                 } else {
                                     0.0
                                 }
@@ -331,10 +334,40 @@ mod tests {
                 ..
             } => {
                 assert!(zoom_delta > 0.0, "expected zoom in, got {zoom_delta}");
-                assert!(rotate_degrees.abs() > 5.0, "expected rotation");
+                assert!(
+                    (rotate_degrees + 33.690).abs() < 0.001,
+                    "expected -33.690, got {rotate_degrees}"
+                );
             }
             other => panic!("expected Pinch, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn test_quarter_turn_clockwise_puts_west_at_the_top() {
+        let mut r = GestureRecognizer::new();
+        let mut camera = Camera::new(Coordinate::new(0.0, 0.0), 10.0);
+        let viewport = Viewport::new(400, 400, 1.0);
+        r.process(&begin_two((100.0, 200.0), (300.0, 200.0)), &camera);
+
+        // screen y points down, so the right finger moves to the bottom
+        let result = r.process(&two_fingers((200.0, 100.0), (200.0, 300.0)), &camera);
+        GestureRecognizer::apply(&result, &mut camera, &viewport);
+
+        assert!(
+            (camera.bearing - 270.0).abs() < 1e-9,
+            "bearing {}",
+            camera.bearing
+        );
+        assert_eq!(camera.zoom, 10.0);
+
+        let held = r.process(&two_fingers((200.0, 100.0), (200.0, 300.0)), &camera);
+        GestureRecognizer::apply(&held, &mut camera, &viewport);
+        assert!(
+            (camera.bearing - 270.0).abs() < 1e-9,
+            "bearing {}",
+            camera.bearing
+        );
     }
 
     /// A straight pinch inside the dead zone must not rotate the map.

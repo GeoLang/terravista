@@ -38,11 +38,22 @@ android {
         jvmTarget = "17"
     }
 
+    testOptions {
+        // android.jar on the unit test classpath throws from every method without this
+        unitTests.isReturnDefaultValues = true
+    }
+
     publishing {
         singleVariant("release") {
             withSourcesJar()
         }
     }
+}
+
+dependencies {
+    testImplementation("junit:junit:4.13.2")
+    // android.jar on the unit test classpath stubs org.json
+    testImplementation("org.json:json:20260719")
 }
 
 afterEvaluate {

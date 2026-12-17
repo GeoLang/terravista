@@ -141,9 +141,13 @@ impl Default for FrameBuilder {
 /// Calculate which tiles are visible and their screen positions.
 ///
 /// Positions and sizes are device pixels, matching `Viewport::width`/`height`.
-pub fn visible_tiles(camera: &Camera, viewport: &Viewport) -> Vec<TilePlacement> {
+pub fn visible_tiles(
+    camera: &Camera,
+    viewport: &Viewport,
+    max_tile_zoom: u8,
+) -> Vec<TilePlacement> {
     let bounds = camera.visible_bounds(viewport);
-    let zoom = camera.tile_zoom_for(viewport);
+    let zoom = camera.tile_zoom_for(viewport, max_tile_zoom);
     let range = bounds.tile_range(zoom);
 
     let world = camera.world_size(viewport);
@@ -350,6 +354,7 @@ pub struct TilePlacement {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::camera::MAX_TILE_ZOOM;
     use crate::location::Coordinate;
     use crate::mvt::{VectorFeature, VectorLayer};
 
@@ -366,7 +371,7 @@ mod tests {
     fn test_visible_tiles() {
         let camera = Camera::new(Coordinate::new(51.5, -0.1), 10.0);
         let viewport = Viewport::new(800, 600, 2.0);
-        let tiles = visible_tiles(&camera, &viewport);
+        let tiles = visible_tiles(&camera, &viewport, MAX_TILE_ZOOM);
         assert!(!tiles.is_empty());
     }
 
@@ -378,7 +383,7 @@ mod tests {
         for lat in [0.0, 51.5, -33.9, 71.0] {
             let camera = Camera::new(Coordinate::new(lat, -0.1), 10.0);
             let viewport = Viewport::new(1080, 2280, 3.0);
-            let tiles = visible_tiles(&camera, &viewport);
+            let tiles = visible_tiles(&camera, &viewport, MAX_TILE_ZOOM);
             assert!(tiles.len() > 1, "lat {lat}");
             let size = tiles[0].size;
 
@@ -412,7 +417,7 @@ mod tests {
     fn test_placement_agrees_with_camera_centre() {
         let camera = Camera::new(Coordinate::new(51.5, -0.1), 10.0);
         let viewport = Viewport::new(1080, 2280, 3.0);
-        let tiles = visible_tiles(&camera, &viewport);
+        let tiles = visible_tiles(&camera, &viewport, MAX_TILE_ZOOM);
 
         let cx = viewport.width as f32 / 2.0;
         let cy = viewport.height as f32 / 2.0;
@@ -428,7 +433,7 @@ mod tests {
 
         let expected = camera
             .visible_bounds(&viewport)
-            .tile_range(camera.tile_zoom_for(&viewport));
+            .tile_range(camera.tile_zoom_for(&viewport, MAX_TILE_ZOOM));
         assert!(hit.coord.x >= expected.x_min && hit.coord.x <= expected.x_max);
         assert!(hit.coord.y >= expected.y_min && hit.coord.y <= expected.y_max);
     }
@@ -583,8 +588,16 @@ mod tests {
     #[test]
     fn test_fractional_zoom_scales_tiles() {
         let viewport = Viewport::new(1080, 2280, 1.0);
-        let whole = visible_tiles(&Camera::new(Coordinate::new(51.5, -0.1), 10.0), &viewport);
-        let frac = visible_tiles(&Camera::new(Coordinate::new(51.5, -0.1), 10.3), &viewport);
+        let whole = visible_tiles(
+            &Camera::new(Coordinate::new(51.5, -0.1), 10.0),
+            &viewport,
+            MAX_TILE_ZOOM,
+        );
+        let frac = visible_tiles(
+            &Camera::new(Coordinate::new(51.5, -0.1), 10.3),
+            &viewport,
+            MAX_TILE_ZOOM,
+        );
         assert!((whole[0].size - 256.0).abs() < 0.01);
         assert!(frac[0].size > whole[0].size);
     }

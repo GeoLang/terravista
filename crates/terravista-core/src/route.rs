@@ -54,6 +54,7 @@ pub struct Navigator {
     distance_travelled: f64,
     distance_remaining: f64,
     off_route: bool,
+    has_joined_route: bool,
 }
 
 struct RoutePosition {
@@ -80,6 +81,7 @@ impl Navigator {
             distance_travelled: 0.0,
             distance_remaining: total_dist,
             off_route: false,
+            has_joined_route: false,
         }
     }
 
@@ -97,7 +99,13 @@ impl Navigator {
             };
         }
 
-        let position = self.find_position_ahead(location);
+        let route_length = self.vertex_distances[self.route.geometry.len() - 1];
+        let position = self.find_position_ahead(location).filter(|position| {
+            // a route that loops back ends beside its start, so a first fix there is a departure
+            self.has_joined_route
+                || route_length - position.distance_travelled > OFF_ROUTE_METRES
+                || location.distance_to(&self.route.geometry[0]) <= OFF_ROUTE_METRES
+        });
         self.off_route = position.is_none();
         let Some(position) = position else {
             return NavigationUpdate {
@@ -108,6 +116,7 @@ impl Navigator {
                 instruction: "Recalculating...".to_string(),
             };
         };
+        self.has_joined_route = true;
         self.distance_travelled = position.distance_travelled;
 
         // Update current step based on position
@@ -120,7 +129,6 @@ impl Navigator {
             }
         }
 
-        let route_length = self.vertex_distances[self.route.geometry.len() - 1];
         self.distance_remaining = route_length - self.distance_travelled;
 
         let last_step = self.route.steps.len() - 1;
@@ -305,6 +313,7 @@ mod tests {
     #[test]
     fn test_navigator_arrived() {
         let mut nav = Navigator::new(simple_route());
+        nav.update(&Coordinate::new(51.5, -0.1));
         // At the end point
         let update = nav.update(&Coordinate::new(51.504, -0.098));
         assert_eq!(update.status, NavStatus::Arrived);
@@ -449,6 +458,42 @@ mod regression_tests {
 
         let at_the_end = nav.update(&Coordinate::new(51.50005, -0.0998));
         assert_eq!(at_the_end.status, NavStatus::Arrived);
+    }
+
+    #[test]
+    fn test_first_fix_beside_the_end_is_not_an_arrival() {
+        let mut nav = Navigator::new(route_with_a_step_per_segment(&[
+            (51.50, -0.1000),
+            (51.51, -0.1000),
+            (51.51, -0.0985),
+            (51.50, -0.0985),
+        ]));
+
+        // 104 m from the start and 11 m from the end
+        let in_the_car_park = nav.update(&Coordinate::new(51.5001, -0.0985));
+        assert_eq!(in_the_car_park.status, NavStatus::OffRoute);
+        assert_eq!(in_the_car_park.current_step, 0);
+
+        let at_the_start = nav.update(&Coordinate::new(51.5001, -0.1));
+        assert_eq!(at_the_start.status, NavStatus::OnRoute);
+        assert_eq!(at_the_start.current_step, 0);
+
+        nav.update(&Coordinate::new(51.5099, -0.1));
+        nav.update(&Coordinate::new(51.505, -0.0985));
+        let at_the_end = nav.update(&Coordinate::new(51.5001, -0.0985));
+        assert_eq!(at_the_end.status, NavStatus::Arrived);
+    }
+
+    #[test]
+    fn test_first_fix_on_a_route_shorter_than_the_off_route_distance() {
+        let mut nav = Navigator::new(route_with_a_step_per_segment(&[
+            (51.5000, -0.1),
+            (51.5003, -0.1),
+        ]));
+
+        let at_the_start = nav.update(&Coordinate::new(51.5000, -0.1));
+        assert_eq!(at_the_start.status, NavStatus::OnRoute);
+        assert_metres(at_the_start.distance_remaining, 33.4);
     }
 
     /// Genuinely leaving the road still reports off-route.
