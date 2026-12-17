@@ -50,19 +50,34 @@ pub enum Maneuver {
 pub struct Navigator {
     route: Route,
     current_step: usize,
-    closest_point_index: usize,
+    vertex_distances: Vec<f64>,
+    distance_travelled: f64,
     distance_remaining: f64,
     off_route: bool,
 }
+
+struct RoutePosition {
+    distance_travelled: f64,
+    distance_to_route: f64,
+}
+
+const OFF_ROUTE_METRES: f64 = 50.0;
 
 impl Navigator {
     /// Create a navigator for a given route.
     pub fn new(route: Route) -> Self {
         let total_dist = route.distance_m;
+        let mut vertex_distances = vec![0.0];
+        let mut route_length = 0.0;
+        for segment in route.geometry.windows(2) {
+            route_length += segment[0].distance_to(&segment[1]);
+            vertex_distances.push(route_length);
+        }
         Self {
             route,
             current_step: 0,
-            closest_point_index: 0,
+            vertex_distances,
+            distance_travelled: 0.0,
             distance_remaining: total_dist,
             off_route: false,
         }
@@ -82,14 +97,9 @@ impl Navigator {
             };
         }
 
-        // Find closest point on route
-        let (closest_idx, dist_to_route) = self.find_closest_point(location);
-        self.closest_point_index = closest_idx;
-
-        // Check if off-route (>50m from route)
-        self.off_route = dist_to_route > 50.0;
-
-        if self.off_route {
+        let position = self.find_position_ahead(location);
+        self.off_route = position.is_none();
+        let Some(position) = position else {
             return NavigationUpdate {
                 status: NavStatus::OffRoute,
                 current_step: self.current_step,
@@ -97,32 +107,39 @@ impl Navigator {
                 distance_remaining: self.distance_remaining,
                 instruction: "Recalculating...".to_string(),
             };
-        }
+        };
+        self.distance_travelled = position.distance_travelled;
 
         // Update current step based on position
         while self.current_step < self.route.steps.len() - 1 {
             let step = &self.route.steps[self.current_step];
-            if closest_idx >= step.end_index {
+            if self.distance_travelled >= self.vertex_distances[step.end_index] {
                 self.current_step += 1;
             } else {
                 break;
             }
         }
 
-        // Calculate distances
-        let step = &self.route.steps[self.current_step];
-        let dist_to_next = self.distance_along_route(closest_idx, step.end_index);
-        self.distance_remaining =
-            self.distance_along_route(closest_idx, self.route.geometry.len() - 1);
+        let route_length = self.vertex_distances[self.route.geometry.len() - 1];
+        self.distance_remaining = route_length - self.distance_travelled;
 
-        let status = if self.current_step >= self.route.steps.len() - 1
-            && dist_to_route < 20.0
+        let last_step = self.route.steps.len() - 1;
+        // routers add an arrive step that starts and ends at the last vertex
+        let only_arrival_left = self.current_step == last_step
+            || self.vertex_distances[self.route.steps[self.current_step].end_index] == route_length;
+        let status = if only_arrival_left
+            && position.distance_to_route < 20.0
             && self.distance_remaining < 20.0
         {
+            self.current_step = last_step;
             NavStatus::Arrived
         } else {
             NavStatus::OnRoute
         };
+
+        let step = &self.route.steps[self.current_step];
+        let dist_to_next =
+            (self.vertex_distances[step.end_index] - self.distance_travelled).max(0.0);
 
         NavigationUpdate {
             status,
@@ -143,42 +160,42 @@ impl Navigator {
         self.off_route
     }
 
-    /// Closest vertex index and the distance to the route *line*.
-    ///
-    /// Measuring to vertices instead of segments reports a driver as off-route
-    /// whenever the route's vertices are further apart than the threshold.
-    fn find_closest_point(&self, location: &Coordinate) -> (usize, f64) {
-        let geometry = &self.route.geometry;
-        match geometry.len() {
-            0 => return (0, f64::MAX),
-            1 => return (0, location.distance_to(&geometry[0])),
-            _ => {}
+    fn find_position_ahead(&self, location: &Coordinate) -> Option<RoutePosition> {
+        // at 1.0, points up to 50 m behind a driver on a straight road cost the same as the right one
+        const COST_PER_METRE_AHEAD: f64 = 0.5;
+        let cost = |position: &RoutePosition| {
+            position.distance_to_route + COST_PER_METRE_AHEAD * position.distance_travelled
+        };
+
+        if let [only_vertex] = self.route.geometry.as_slice() {
+            let distance_to_route = location.distance_to(only_vertex);
+            return (distance_to_route <= OFF_ROUTE_METRES).then_some(RoutePosition {
+                distance_travelled: 0.0,
+                distance_to_route,
+            });
         }
 
-        let mut best_idx = 0;
-        let mut best_dist = f64::MAX;
-
-        for i in 0..geometry.len() - 1 {
-            let (dist, along) = distance_to_segment(location, &geometry[i], &geometry[i + 1]);
-            if dist < best_dist {
-                best_dist = dist;
-                // report the vertex already passed, so step advance stays monotonic
-                best_idx = if along > 0.5 { i + 1 } else { i };
-            }
-        }
-
-        (best_idx, best_dist)
-    }
-
-    fn distance_along_route(&self, from_idx: usize, to_idx: usize) -> f64 {
-        if from_idx >= to_idx || to_idx >= self.route.geometry.len() {
-            return 0.0;
-        }
-        let mut dist = 0.0;
-        for i in from_idx..to_idx {
-            dist += self.route.geometry[i].distance_to(&self.route.geometry[i + 1]);
-        }
-        dist
+        self.route
+            .geometry
+            .windows(2)
+            .zip(self.vertex_distances.windows(2))
+            .filter(|(_, distances)| distances[1] >= self.distance_travelled)
+            .map(|(segment, distances)| {
+                let length = segment[0].distance_to(&segment[1]);
+                let already_travelled = if length > 0.0 {
+                    ((self.distance_travelled - distances[0]) / length).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                let (distance_to_route, along) =
+                    distance_to_segment(location, &segment[0], &segment[1], already_travelled);
+                RoutePosition {
+                    distance_travelled: distances[0] + along * length,
+                    distance_to_route,
+                }
+            })
+            .filter(|position| position.distance_to_route <= OFF_ROUTE_METRES)
+            .min_by(|a, b| cost(a).total_cmp(&cost(b)))
     }
 }
 
@@ -200,12 +217,18 @@ pub enum NavStatus {
     Arrived,
 }
 
-/// Distance in metres from `p` to the segment `a`-`b`, plus how far along that
-/// segment the closest point sits (0 at `a`, 1 at `b`).
+/// Distance in metres from `p` to the part of the segment `a`-`b` past
+/// `first_along`, plus how far along the segment the closest point sits (0 at
+/// `a`, 1 at `b`).
 ///
 /// Uses a local equirectangular projection, which is accurate over the short
 /// spans between route vertices.
-fn distance_to_segment(p: &Coordinate, a: &Coordinate, b: &Coordinate) -> (f64, f64) {
+fn distance_to_segment(
+    p: &Coordinate,
+    a: &Coordinate,
+    b: &Coordinate,
+    first_along: f64,
+) -> (f64, f64) {
     const METRES_PER_DEGREE: f64 = 111_320.0;
     let lon_scale = p.latitude.to_radians().cos() * METRES_PER_DEGREE;
 
@@ -216,9 +239,9 @@ fn distance_to_segment(p: &Coordinate, a: &Coordinate, b: &Coordinate) -> (f64, 
 
     let len_sq = bx * bx + by * by;
     let along = if len_sq > 0.0 {
-        ((px * bx + py * by) / len_sq).clamp(0.0, 1.0)
+        ((px * bx + py * by) / len_sq).clamp(first_along, 1.0)
     } else {
-        0.0
+        first_along
     };
 
     let dx = px - along * bx;
@@ -320,6 +343,112 @@ mod regression_tests {
         let update = nav.update(&Coordinate::new(51.5090, -0.1));
         assert_eq!(update.status, NavStatus::OnRoute);
         assert!(!nav.is_off_route());
+    }
+
+    #[test]
+    fn test_arrival_waits_for_the_end_of_a_long_last_segment() {
+        let mut nav = Navigator::new(straight_route());
+
+        let past_the_middle = nav.update(&Coordinate::new(51.5091, -0.1));
+        assert_eq!(past_the_middle.status, NavStatus::OnRoute);
+        assert_metres(past_the_middle.distance_remaining, 989.6);
+        assert_metres(past_the_middle.distance_to_next_step, 989.6);
+
+        let at_the_end = nav.update(&Coordinate::new(51.51795, -0.1));
+        assert_eq!(at_the_end.status, NavStatus::Arrived);
+        assert_metres(at_the_end.distance_remaining, 5.6);
+    }
+
+    #[test]
+    fn test_arrival_does_not_need_the_exact_last_vertex() {
+        let mut route = straight_route();
+        route.steps.push(RouteStep {
+            instruction: "Arrive".to_string(),
+            maneuver: Maneuver::Arrive,
+            distance_m: 0.0,
+            duration_s: 0.0,
+            start_index: 1,
+            end_index: 1,
+        });
+        let mut nav = Navigator::new(route);
+
+        let past_the_middle = nav.update(&Coordinate::new(51.5091, -0.1));
+        assert_eq!(past_the_middle.current_step, 0);
+        assert_metres(past_the_middle.distance_to_next_step, 989.6);
+
+        let just_before_the_end = nav.update(&Coordinate::new(51.51795, -0.1));
+        assert_eq!(just_before_the_end.status, NavStatus::Arrived);
+        assert_eq!(just_before_the_end.instruction, "Arrive");
+    }
+
+    fn assert_metres(actual: f64, expected: f64) {
+        assert!(
+            (actual - expected).abs() < 0.1,
+            "{actual} m, not {expected}"
+        );
+    }
+
+    fn route_with_a_step_per_segment(vertices: &[(f64, f64)]) -> Route {
+        Route {
+            geometry: vertices
+                .iter()
+                .map(|(latitude, longitude)| Coordinate::new(*latitude, *longitude))
+                .collect(),
+            distance_m: 0.0,
+            duration_s: 0.0,
+            steps: (1..vertices.len())
+                .map(|end_index| RouteStep {
+                    instruction: format!("Step {end_index}"),
+                    maneuver: Maneuver::Straight,
+                    distance_m: 0.0,
+                    duration_s: 0.0,
+                    start_index: end_index - 1,
+                    end_index,
+                })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn test_step_ends_at_its_last_vertex() {
+        let mut nav = Navigator::new(route_with_a_step_per_segment(&[
+            (51.50, -0.10),
+            (51.51, -0.10),
+            (51.51, -0.09),
+        ]));
+
+        let before_the_turn = nav.update(&Coordinate::new(51.506, -0.1));
+        assert_eq!(before_the_turn.current_step, 0);
+        assert_metres(before_the_turn.distance_to_next_step, 444.8);
+        assert_metres(before_the_turn.distance_remaining, 1136.8);
+
+        let past_the_turn = nav.update(&Coordinate::new(51.51, -0.096));
+        assert_eq!(past_the_turn.current_step, 1);
+        assert_metres(past_the_turn.distance_to_next_step, 415.2);
+    }
+
+    #[test]
+    fn test_route_ending_beside_its_start_is_followed_from_the_start() {
+        let mut nav = Navigator::new(route_with_a_step_per_segment(&[
+            (51.50, -0.1000),
+            (51.51, -0.1000),
+            (51.51, -0.0998),
+            (51.50, -0.0998),
+        ]));
+
+        let nearer_the_last_segment = nav.update(&Coordinate::new(51.5001, -0.09985));
+        assert_eq!(nearer_the_last_segment.status, NavStatus::OnRoute);
+        assert_eq!(nearer_the_last_segment.current_step, 0);
+        assert_metres(nearer_the_last_segment.distance_remaining, 2226.6);
+
+        nav.update(&Coordinate::new(51.5099, -0.1));
+        let on_the_way_back = nav.update(&Coordinate::new(51.505, -0.0998));
+        assert_eq!(on_the_way_back.status, NavStatus::OnRoute);
+        assert_eq!(on_the_way_back.current_step, 2);
+        assert_metres(on_the_way_back.distance_remaining, 556.0);
+
+        let at_the_end = nav.update(&Coordinate::new(51.50005, -0.0998));
+        assert_eq!(at_the_end.status, NavStatus::Arrived);
     }
 
     /// Genuinely leaving the road still reports off-route.

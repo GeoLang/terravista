@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- 2026-12-17: navigation reports arrival within 20 m of the end of the route.
+  `NavProgress` was `ARRIVED` with 0 m left once the user was past the middle of
+  the last segment, 1 km early when that segment is 2 km long. Steps also ended
+  half a segment early, and the distances were off by up to half a segment.
+- 2026-12-17: a route that ends near its start is followed from its start. A
+  first fix closer to the last segment was `ARRIVED` at departure. A fix is
+  matched to the route from the last matched point onward, so driving back along
+  the route is `OFF_ROUTE` after 50 m.
 - 2026-11-04: CI calls the reusable `rust-ci.yml` in `GeoLang/.github`. The
   `android` job stays in `ci.yml`, and the Rust jobs move from
   `actions/checkout` v4 and `codecov/codecov-action` v4 to v7.

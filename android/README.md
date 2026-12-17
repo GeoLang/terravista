@@ -203,7 +203,7 @@ val progress = map.updateNavigation(fix.latitude, fix.longitude)
 `startNavigation` returns false for fewer than two points or no steps.
 `updateNavigation` is separate from `setUserLocation`, so feed each fix to both
 when the app wants the dot and navigation. `NavProgress` holds the status
-(`ON_ROUTE`, `OFF_ROUTE` past 50 m from the route, `ARRIVED`), the step index, the
+(`ON_ROUTE`, `OFF_ROUTE` past 50 m from the route ahead, `ARRIVED`), the step index, the
 distances in metres and the current instruction. The route line itself is not
 drawn.
 
