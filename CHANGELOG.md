@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-17
+
 - 2026-12-17: navigation reports arrival within 20 m of the end of the route.
   `NavProgress` was `ARRIVED` with 0 m left once the user was past the middle of
   the last segment, 1 km early when that segment is 2 km long. Steps also ended

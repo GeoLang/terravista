@@ -14,7 +14,7 @@ Add [JitPack](https://jitpack.io/) to your Gradle repositories and add the
 library to the app's dependencies:
 
 ```kotlin
-implementation("com.github.GeoLang:terravista:0.4.0")
+implementation("com.github.GeoLang:terravista:0.4.1")
 ```
 
 See the [Android guide](android/README.md) for `MapView` setup. To try the

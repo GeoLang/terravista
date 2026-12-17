@@ -19,7 +19,7 @@ dependencyResolutionManagement {
 
 // app/build.gradle.kts
 dependencies {
-    implementation("com.github.GeoLang:terravista:0.4.0")
+    implementation("com.github.GeoLang:terravista:0.4.1")
 }
 ```
 
@@ -225,7 +225,7 @@ space.
 cd android
 ./gradlew :terravista:assembleRelease      # AAR
 ./gradlew :sample:installDebug             # sample on a connected device
-./gradlew :terravista:publishToMavenLocal  # com.github.GeoLang:terravista:0.4.0
+./gradlew :terravista:publishToMavenLocal  # com.github.GeoLang:terravista:0.4.1
 ```
 
 Needs JDK 17 or later. The Gradle 8.14 wrapper does not run on JDK 25, so if that is your default

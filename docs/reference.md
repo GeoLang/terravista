@@ -19,7 +19,7 @@ The Rust core holds map state and does the map math. It has no HTTP client and n
 
 ### Status
 
-Version 0.4.0.
+Version 0.4.1.
 
 **What works today**
 
