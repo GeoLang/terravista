@@ -103,6 +103,8 @@ What the header gives Swift:
   `strdup` and frees them after `tv_nav_set_route` returns.
 - No exported function takes a callback, so nothing crosses from Rust
   into Swift.
+- `tv_map_set_max_tile_zoom` takes a `uint8_t`, set from the Swift
+  `maxTileZoom` property as Kotlin sets it from its own.
 
 Threading. `TvMapState` has no lock. `MapView.kt` guards every call with
 `synchronized(sdk)` because fetch threads call `cachePut`. The Swift
@@ -151,9 +153,10 @@ the binding.
 | `CameraPosition.kt` | `CameraPosition.swift` | `CameraPosition`, `VisibleBounds` structs. `OnCameraChangeListener` becomes the closure property `onCameraChange` |
 | `Navigation.kt` | `Navigation.swift` | `distanceBetween`, `bearingBetween`, `TrackingMode`, `RoutePoint`, `RouteStep`, `Route`, `NavStatus`, `NavProgress` |
 | `TileFetcher.kt` | `TileFetcher.swift` | One HTTP GET with the `TerraVista/<version>` user agent |
+| `TileLoader.kt` | `TileLoader.swift` | `SourceTile`, `LoadedTile`, `TileLoader.loadFirstAvailable` and `fetchReadable`: region, then ambient cache, then network, with bodies that are not tiles discarded |
 | `TileStore.kt` | `TileStore.swift` | The ambient disk cache with least-recently-read eviction |
-| `RegionStore.kt` | `RegionStore.swift` | `OfflineRegion`, `RegionEstimate`, `RegionDownload`, `RegionDownloadListener`, `maxRegionTiles`, downloads and `region.json` |
-| `res/values/attrs.xml` | none | The `tv*` XML attributes become `MapView` properties and `MapViewRepresentable` parameters |
+| `RegionStore.kt` | `RegionStore.swift` | `OfflineRegion`, `RegionEstimate`, `RegionDownload`, `RegionDownloadListener`, `maxRegionTiles`, downloads of `SourceTile` lists and `region.json` |
+| `res/values/attrs.xml` | none | The `tv*` XML attributes, `tvMaxTileZoom` included, become `MapView` properties and `MapViewRepresentable` parameters |
 | none | `MapViewRepresentable.swift` | The SwiftUI `UIViewRepresentable` |
 
 Names follow Swift conventions: `TrackingMode.followWithCourse` for
@@ -161,12 +164,14 @@ Names follow Swift conventions: `TrackingMode.followWithCourse` for
 `downloadRegion(name:minLatitude:...:listener:)`, which throws
 `RegionError` where Kotlin's `require` throws `IllegalArgumentException`.
 `setLayerStyle` takes `UIColor` where Kotlin takes an Android colour
-int, and converts to `0xAARRGGBB`. `TrackingMode` and `NavStatus` are
+int, and converts to `0xAARRGGBB`. `maxTileZoom` defaults to 19, the
+deepest zoom tile.openstreetmap.org serves, and a value outside 0 to 22
+traps, as Kotlin's `require` throws. `TrackingMode` and `NavStatus` are
 `Int32` raw-value enums over the `TV_` constants. An unknown code traps,
 where `NavStatus.fromCode` falls back to `ON_ROUTE`.
 
-`MapViewRepresentable` takes a center, zoom, bearing, tile template and
-vector template, creates one `MapView` in `makeUIView`, and sets changed
+`MapViewRepresentable` takes a center, zoom, bearing, deepest tile
+zoom, tile template and vector template, creates one `MapView` in `makeUIView`, and sets changed
 values in `updateUIView`. It reports camera moves through a binding fed
 by `onCameraChange`.
 
@@ -190,9 +195,12 @@ same passes:
   `onSizeChanged` does with `density`.
 - `BitmapFactory.decodeByteArray` becomes `UIImage(data:)`, kept in a
   128-entry dictionary with an access-ordered key list, as `decoded` is.
+  `heldBitmap` decodes from the core's cache with `tv_cache_get` on a
+  miss, for a tile and for its parents alike.
   Tiles draw with `UIImage.draw(in:)`, which corrects for UIKit's
   flipped context where `CGContext.draw` draws upside down.
-- `drawParentTile` crops the parent with `CGImage.cropping(to:)`.
+- `drawParentTile` crops a parent from `heldBitmap` with
+  `CGImage.cropping(to:)`.
 - Vector paths become `CGMutablePath`. Polygons fill with
   `fillPath(using: .evenOdd)`, strokes use round joins and caps, and
   points use `fillEllipse(in:)` and `strokeEllipse(in:)`.
@@ -216,6 +224,15 @@ Tile fetching. `TileFetcher` uses `URLSession.shared` with
 `tv_version`, and the request timeout at 15 seconds. The four-thread
 `fetchers` pool becomes one task per tile with the in-flight sets
 `inFlight` and `vectorInFlight` kept as Swift sets on the main actor.
+`requestTile` passes `TileLoader.loadFirstAvailable` the tile and then
+each parent up to `MAX_PARENT_LEVELS` that `heldBitmap` lacks, as
+`tileAndMissingParentsLocked` does, and stores the first one found only
+if its source is still the current `rasterSource`. `SourceTile.isReadable`
+is `UIImage(data:) != nil` for raster tiles. For vector tiles it is
+`tv_vector_cache_put` into a scratch map from `tv_map_create`, destroyed
+after the call, as `isVectorTile` does.
+`RegionStore` takes the fetch function, not a `TileFetcher`, and
+`read` and `store` skip any file `isReadable` rejects.
 `RegionStore.download` runs its tiles in a `TaskGroup` holding two at a
 time, as `DOWNLOAD_THREADS` does, and calls the listener on the main
 actor every 16 tiles.
@@ -332,9 +349,14 @@ That image has Xcode 26.0.1 to 26.3, iOS 18.5 to 26.2 runtimes, iPhone
 `OS=26.2`. Simulator runtimes for Intel are the universal variant, which
 an Intel Mac downloads by default.
 
-The existing `android` job still builds the AAR. With
-`terravista_jni.c` including the generated header, step 3 also covers
-the Android glue.
+New steps pin each action to a commit SHA, as the existing jobs do.
+
+The existing `android` job still builds the AAR and runs
+`TileLoaderTest`. The `android-natives` job checks that
+`android/tools/native-source.sha256` matches the Rust and JNI sources,
+and that rebuilt libraries export the same `tv_` and `Java_` symbols as
+the committed ones. With `terravista_jni.c` including the generated
+header, step 3 also covers the Android glue.
 
 ## Release
 
@@ -382,6 +404,14 @@ Rust core.
 - Touches: a two-finger spread sent through the function the `touches`
   overrides call raises `zoom` and leaves it at most `maxZoom`. Lifting
   one finger then moving the other pans without a jump.
+- Tile loading, as `TileLoaderTest` checks on Android: an error page
+  answered with HTTP 200 is not stored, one already on disk is fetched
+  again, a tile is stored under the source it was requested from, a
+  saved parent stands in for a tile nothing serves, a parent is read
+  from disk with no network, and a region does not save an error page.
+- Tile zoom: with the camera zoomed past `maxTileZoom`, every tile
+  requested from the mock is at `maxTileZoom`, as
+  `test_tiles_stop_at_the_zoom_the_source_serves` checks in the FFI.
 - Tile store: writes past `diskCacheSizeBytes` evict the least recently
   read tiles to 90 percent of the cap.
 - Regions: `downloadRegion` stores every planned tile, `regions()` lists
@@ -398,14 +428,17 @@ Rust core.
 - [ ] `cbindgen.toml` and the committed `terravista.h`, with the CI
       diff check.
 - [ ] `terravista_jni.c` includes `terravista.h` and drops its own
-      declarations. The Android natives are rebuilt with
-      `android/tools/build-natives.sh`.
+      declarations. `android/tools/build-natives.sh` passes
+      `-I crates/terravista-ffi/include` to clang, rebuilds the natives
+      and rewrites `native-source.sha256`, and the symbol list is
+      unchanged.
 - [ ] `ios/build-xcframework.sh` and `ios/include/module.modulemap`.
 - [ ] `Package.swift` with the local and release binary targets.
 - [ ] `MapView.swift`: camera, raster tiles, parent tiles, vector
       features, location dot, touches.
 - [ ] `CameraPosition.swift`, `Navigation.swift`.
-- [ ] `TileFetcher.swift`, `TileStore.swift`, `RegionStore.swift`.
+- [ ] `TileFetcher.swift`, `TileLoader.swift`, `TileStore.swift`,
+      `RegionStore.swift`.
 - [ ] `MapViewRepresentable.swift`.
 - [ ] `TerraVistaTests` as under Tests.
 - [ ] The sample app: basemap menu, vector source, region download,
