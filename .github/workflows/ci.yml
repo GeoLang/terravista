@@ -3,11 +3,15 @@ name: CI
 on:
   push:
     branches: [master]
+    tags: ['v*']
   pull_request:
     branches: [master]
+  schedule:
+    - cron: '0 8 * * *'
+  workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -51,6 +55,7 @@ jobs:
         run: android/tools/list-native-symbols.sh | diff "$RUNNER_TEMP/committed-symbols.txt" -
 
   ios:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
     name: ${{ matrix.name }}
     strategy:
       fail-fast: false
