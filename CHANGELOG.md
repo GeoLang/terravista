@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-22
+
 - 2026-12-22: iOS library, a Swift package for iOS 16 and later in `ios/`. It has
   a UIKit `MapView` and a SwiftUI `MapViewRepresentable`, with the raster and
   vector drawing, offline regions, user location and navigation of the Android
