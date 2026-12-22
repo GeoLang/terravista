@@ -65,6 +65,9 @@ The binding moves the map, and gestures update the binding. For regions,
 location and navigation, wrap a `MapView` you hold in a `UIViewRepresentable`,
 as `Sample/TerraVistaSample/ContentView.swift` does.
 
+Swift 6.2.4 (Xcode 26.3) crashes when it compiles `Binding(get:set:)` with
+`@MainActor` closures. Pass a binding to a `@State` or `@Published` property.
+
 ## Offline
 
 Fetched tiles are saved under `Caches/terravista-tiles`, which iOS may delete.
