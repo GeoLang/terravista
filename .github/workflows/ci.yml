@@ -49,3 +49,94 @@ jobs:
         run: android/tools/build-natives.sh
       - name: Check the built libraries have the same symbols
         run: android/tools/list-native-symbols.sh | diff "$RUNNER_TEMP/committed-symbols.txt" -
+
+  ios:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: ios-macos
+            runner: macos-26
+            xcode: "26.6"
+            simulator: latest
+            builds_sample: true
+          - name: ios-intel-macos
+            runner: macos-15-intel
+            xcode: "26.3"
+            simulator: "26.2"
+            builds_sample: false
+    runs-on: ${{ matrix.runner }}
+    env:
+      TERRAVISTA_LOCAL_FFI: 1
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode_${{ matrix.xcode }}.app
+      - name: Install the iOS targets and cbindgen
+        run: |
+          rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+          cargo install cbindgen --version 0.29.4 --locked
+      - name: Check the committed header was generated from this source
+        run: |
+          cbindgen crates/terravista-ffi --output crates/terravista-ffi/include/terravista.h
+          git diff --exit-code crates/terravista-ffi/include
+      - name: Build the XCFramework
+        run: ios/build-xcframework.sh
+      - name: Check the package takes the local XCFramework
+        run: |
+          xcodebuild -list
+          xcodebuild -resolvePackageDependencies -scheme TerraVista -derivedDataPath "$RUNNER_TEMP/derived-data"
+          if find "$RUNNER_TEMP/derived-data" -name 'TerraVistaFFI*' | grep .; then
+            echo "::error::the release XCFramework was downloaded, TERRAVISTA_LOCAL_FFI did not reach Package.swift"
+            exit 1
+          fi
+      - name: Test
+        run: |
+          xcodebuild test -scheme TerraVista \
+            -destination 'platform=iOS Simulator,name=iPhone 17,OS=${{ matrix.simulator }}' \
+            -derivedDataPath "$RUNNER_TEMP/derived-data" \
+            -resultBundlePath "$RUNNER_TEMP/tests.xcresult" 2>&1 | tee "$RUNNER_TEMP/test.log"
+      - name: Build the sample for the x86_64 simulator
+        if: matrix.builds_sample
+        run: |
+          xcodebuild build -project ios/Sample/TerraVistaSample.xcodeproj -scheme TerraVistaSample \
+            -configuration Release -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/sample" \
+            ARCHS=x86_64 ONLY_ACTIVE_ARCH=NO 2>&1 | tee "$RUNNER_TEMP/sample.log"
+      - name: Check the sample runs on an Intel iOS 16.0 simulator
+        if: matrix.builds_sample
+        working-directory: ${{ runner.temp }}/sample/Build/Products/Release-iphonesimulator
+        run: |
+          lipo -archs TerraVistaSample.app/TerraVistaSample
+          vtool -show-build TerraVistaSample.app/TerraVistaSample
+          [ "$(lipo -archs TerraVistaSample.app/TerraVistaSample)" = x86_64 ]
+          vtool -show-build TerraVistaSample.app/TerraVistaSample | grep -E 'minos 16\.0$'
+          ditto -c -k --keepParent TerraVistaSample.app "$RUNNER_TEMP/TerraVistaSample-x86_64-simulator.zip"
+          du -h "$RUNNER_TEMP/TerraVistaSample-x86_64-simulator.zip"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: matrix.builds_sample
+        with:
+          name: TerraVistaSample-x86_64-simulator
+          path: ${{ runner.temp }}/TerraVistaSample-x86_64-simulator.zip
+      - name: List the compile errors and test failures
+        if: failure()
+        run: |
+          for log in "$RUNNER_TEMP"/*.log; do
+            echo "== $log"
+            grep -n -A 12 -E 'error:|Fatal error|FAILED|Restarting after' "$log" || echo "no errors in this log"
+          done
+          if [ -e "$RUNNER_TEMP/tests.xcresult" ]; then
+            xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/tests.xcresult"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: failure()
+        with:
+          name: ${{ matrix.name }}-failure
+          path: |
+            ${{ runner.temp }}/*.log
+            ${{ runner.temp }}/tests.xcresult
+            ~/Library/Logs/DiagnosticReports

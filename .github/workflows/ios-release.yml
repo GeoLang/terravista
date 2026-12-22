@@ -1,0 +1,97 @@
+name: iOS release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release, for example 0.5.0
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ios-release
+
+env:
+  CARGO_TERM_COLOR: always
+  VERSION: ${{ inputs.version }}
+
+jobs:
+  # the version in Cargo.toml is part of the hash CI checks the Android libraries against
+  android-natives:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Set the version
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          sed -i "s/^version = \".*\"$/version = \"$VERSION\"/" Cargo.toml
+          cargo update --workspace
+          sed -i "s/^## \[Unreleased\]$/## [Unreleased]\n\n## [$VERSION] - $(date +%F)/" CHANGELOG.md
+          git diff
+      - name: Install the Android targets and cargo-ndk
+        run: |
+          rustup target add aarch64-linux-android x86_64-linux-android
+          cargo install cargo-ndk --version 4.1.2 --locked
+      - name: Build the Android libraries
+        run: android/tools/build-natives.sh
+      # artifacts have no executable bits, and the libraries are committed with them
+      - name: Pack the changed files
+        run: git diff --name-only -z | xargs -0 tar -cf "$RUNNER_TEMP/release-files.tar"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-files
+          path: ${{ runner.temp }}/release-files.tar
+
+  release-macos:
+    needs: android-natives
+    runs-on: macos-26
+    env:
+      GH_TOKEN: ${{ github.token }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: release-files
+          path: ${{ runner.temp }}
+      - name: Unpack the version bump and the Android libraries
+        run: tar -xf "$RUNNER_TEMP/release-files.tar"
+      - name: Build the XCFramework
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.6.app
+          rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+          ios/build-xcframework.sh
+          ditto -c -k --keepParent ios/build/TerraVistaFFI.xcframework ios/build/TerraVistaFFI.xcframework.zip
+      - name: Point Package.swift at this release
+        run: |
+          checksum=$(swift package compute-checksum ios/build/TerraVistaFFI.xcframework.zip)
+          sed -i '' -E \
+            -e "s#/releases/download/v[^/]+/#/releases/download/v$VERSION/#" \
+            -e "s/checksum: \"[0-9a-f]+\"/checksum: \"$checksum\"/" Package.swift
+          grep "/releases/download/v$VERSION/" Package.swift
+          grep "checksum: \"$checksum\"" Package.swift
+          echo "CHECKSUM=$checksum" >> "$GITHUB_ENV"
+      - name: Commit and tag
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -am "release $VERSION"
+          git tag "v$VERSION"
+          git push --atomic origin HEAD:master "v$VERSION"
+      - name: Publish the release
+        run: |
+          awk -v heading="## [$VERSION]" 'index($0, "## ") == 1 { found = index($0, heading) == 1; next } found' \
+            CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          gh release create "v$VERSION" ios/build/TerraVistaFFI.xcframework.zip \
+            --verify-tag --title "v$VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+      - name: Check the published zip matches the checksum
+        run: |
+          curl -fsSL --retry 5 -o "$RUNNER_TEMP/published.zip" \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/TerraVistaFFI.xcframework.zip"
+          echo "$CHECKSUM  $RUNNER_TEMP/published.zip" | shasum -a 256 -c -

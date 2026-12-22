@@ -167,8 +167,8 @@ Names follow Swift conventions: `TrackingMode.followWithCourse` for
 int, and converts to `0xAARRGGBB`. `maxTileZoom` defaults to 19, the
 deepest zoom tile.openstreetmap.org serves, and a value outside 0 to 22
 traps, as Kotlin's `require` throws. `TrackingMode` and `NavStatus` are
-`Int32` raw-value enums over the `TV_` constants. An unknown code traps,
-where `NavStatus.fromCode` falls back to `ON_ROUTE`.
+enums with a `switch` over the `TV_` constants, because Swift takes only
+literals as raw values. An unknown code traps, where `NavStatus.fromCode` falls back to `ON_ROUTE`.
 
 `MapViewRepresentable` takes a center, zoom, bearing, deepest tile
 zoom, tile template and vector template, creates one `MapView` in `makeUIView`, and sets changed
@@ -311,7 +311,7 @@ from `crates/terravista-core/tests/fixtures/`.
 
 ## CI
 
-A job named `ios-macos` in `.github/workflows/ci.yml`. The name has to
+A job named `ios-macos`, one entry of the `ios` matrix job in `.github/workflows/ci.yml`. The name has to
 contain `macos` for `rerun-unacquired-macos.yml` to rerun it when GitHub
 finds no runner. It runs on `macos-26`, the arm64 image that is
 `macos-latest`, which has Xcode 26.0.1 to 26.6, iOS 26.2, 26.4 and 26.5
@@ -362,11 +362,15 @@ header, step 3 also covers the Android glue.
 
 `.github/workflows/ios-release.yml`, run by hand with a `version` input,
 on `macos-26` in a job named `release-macos`, with `contents: write`.
+Step 1 runs before it in an Ubuntu job, `android-natives`, which also
+rebuilds the Android libraries. `android/tools/native-source.sha256`
+covers `Cargo.toml`, so a version bump without them fails CI on `master`.
 `master` has no branch protection and no rulesets, so the job pushes its
 commit and tag with `GITHUB_TOKEN`.
 
-1. Set `version` in `[workspace.package]` of `Cargo.toml` to `<version>`
-   and update `Cargo.lock`, so `tv_version` and the `TerraVista/<version>`
+1. Set `version` in `[workspace.package]` of `Cargo.toml` to `<version>`,
+   name the Unreleased section of the CHANGELOG after it and update
+   `Cargo.lock`, so `tv_version` and the `TerraVista/<version>`
    user agent match the tag.
 2. Build the XCFramework with `ios/build-xcframework.sh`.
 3. `ditto -c -k --keepParent ios/build/TerraVistaFFI.xcframework

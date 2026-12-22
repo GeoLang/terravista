@@ -4,9 +4,11 @@
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/Rust-2024_edition-orange.svg)](https://www.rust-lang.org/)
 
-TerraVista is a mobile map SDK for Android. The Rust core handles the camera,
-gestures, tile caching, MVT decoding and turn-by-turn navigation. The Kotlin
-`MapView` fetches tiles over HTTP and draws raster and vector tiles on Canvas.
+TerraVista is a mobile map SDK for Android and iOS. The Rust core handles the
+camera, gestures, tile caching, MVT decoding and turn-by-turn navigation. The
+Kotlin `MapView` fetches tiles over HTTP and draws raster and vector tiles on
+Canvas. The Swift `MapView` does the same with Core Graphics, and is not in a
+release yet.
 
 ## Quick Start
 
@@ -22,10 +24,14 @@ included sample, configure JDK 17 or 21, Android SDK 35, and Build Tools 35.0.0.
 Connect an Android device or emulator and run `./gradlew :sample:installDebug`
 from `android/`.
 
+On iOS 16 and later TerraVista is a Swift package. See the
+[iOS guide](ios/README.md).
+
 ## FFI API Reference
 
 The [C ABI reference](docs/reference.md#ffi-api-reference) lists the functions
-used by hosts that call the Rust core directly.
+used by hosts that call the Rust core directly. The header is
+[`terravista.h`](crates/terravista-ffi/include/terravista.h).
 
 ## Documentation
 

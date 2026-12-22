@@ -41,7 +41,7 @@ Environment, override by exporting before `build.sh`:
 - **arm64 only.** Add ABIs by extending `cargo ndk -t` and the clang triple in `build.sh`.
 - **The SDK is not thread-safe.** `MapView` serializes every FFI call on one lock, because
   tile fetches land on a background thread.
-- **No cbindgen header.** `jni/terravista_jni.c` declares the externs by hand, so it must
+- **Externs by hand.** `jni/terravista_jni.c` does not include the generated header, so it must
   track `crates/terravista-ffi/src/lib.rs`.
 - **API 35 draws edge to edge.** The view spans behind the status bar, so the readout is
   offset by the top window inset. Without that it renders underneath the system bars.

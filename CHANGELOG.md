@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- 2026-12-22: iOS library, a Swift package for iOS 16 and later in `ios/`. It has
+  a UIKit `MapView` and a SwiftUI `MapViewRepresentable`, with the raster and
+  vector drawing, offline regions, user location and navigation of the Android
+  library, and a sample app. `cbindgen` generates the C header
+  `crates/terravista-ffi/include/terravista.h`, and CI fails when it does not
+  match the Rust. Not in a release yet.
 - 2026-12-17: a first fix on the last 50 m of a route is `OFF_ROUTE` unless it is
   also within 50 m of the start. On a route that ends near its start, a driver
   leaving a car park beside the end was told `ARRIVED`.

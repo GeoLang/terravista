@@ -1,0 +1,4 @@
+module TerraVistaFFI {
+    header "terravista.h"
+    export *
+}

@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/GeoLang/terravista/actions/workflows/ci.yml/badge.svg)](https://github.com/GeoLang/terravista/actions)
 
-**Mobile map SDK for Android**: a Rust core for camera math, gestures, tile caching, MVT decoding and turn-by-turn navigation, behind a flat C FFI and a Kotlin `MapView`.
+**Mobile map SDK for Android and iOS**: a Rust core for camera math, gestures, tile caching, MVT decoding and turn-by-turn navigation, behind a flat C FFI, a Kotlin `MapView` and a Swift `MapView`.
 
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](../LICENSE)
 [![Rust](https://img.shields.io/badge/Rust-2024_edition-orange.svg)](https://www.rust-lang.org/)
@@ -15,7 +15,7 @@
 
 ## Overview
 
-The Rust core holds map state and does the map math. It has no HTTP client and no GPU code. The Kotlin library in [`android/`](../android/README.md) fetches tiles over HTTP and draws raster and MVT tiles on Canvas. Android is the only platform: there is no iOS or macOS binding.
+The Rust core holds map state and does the map math. It has no HTTP client and no GPU code. The Kotlin library in [`android/`](../android/README.md) fetches tiles over HTTP and draws raster and MVT tiles on Canvas. The Swift library in [`ios/`](../ios/README.md) does the same with Core Graphics, and is not in a release yet. There is no macOS binding.
 
 ### Status
 
@@ -38,8 +38,8 @@ The offline vector store and TVPK tile packages are Rust API only. No `tv_` func
 
 **What the host app must supply**
 
-- **HTTP tile fetching.** The core builds tile URLs, it does not request them. The Android library does the requests.
-- **Drawing.** The core emits draw commands and screen placements. The Android library draws them on Canvas.
+- **HTTP tile fetching.** The core builds tile URLs, it does not request them. The Android and iOS libraries do the requests.
+- **Drawing.** The core emits draw commands and screen placements. The Android library draws them on Canvas, the iOS library with Core Graphics.
 - **Routing.** The navigator tracks progress along a route computed elsewhere, for example by [Itinera](https://github.com/GeoLang/itinera).
 - **GPS.** The host feeds every location fix in. `LocationProvider` is a trait for the platform to implement.
 
@@ -50,10 +50,10 @@ The offline vector store and TVPK tile packages are Rust API only. No `tv_` func
 ```
 ┌──────────────────────────────────────────────────────────────┐
 │                Platform Layer                                 │
-│        Kotlin (Android), no iOS binding                      │
+│        Kotlin (Android), Swift (iOS)                         │
 ├──────────────────────────────────────────────────────────────┤
 │              terravista-ffi (C ABI)                           │
-│        cdylib (Android) + staticlib                          │
+│        cdylib (Android) + staticlib (iOS)                    │
 ├──────────────────────────────────────────────────────────────┤
 │                    terravista-core                            │
 │  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌────────────┐  │
@@ -76,6 +76,7 @@ The offline vector store and TVPK tile packages are Rust API only. No `tv_` func
 | `terravista-core` | Rust map engine: camera, tiles, MVT decoding, navigation |
 | `terravista-ffi` | C ABI over `terravista-core`, built as a cdylib and a staticlib |
 | `android/` | Kotlin library and sample app, built with Gradle, see [`android/README.md`](../android/README.md) |
+| `ios/` | Swift library and sample app, a Swift package at the repository root, see [`ios/README.md`](../ios/README.md) |
 
 ---
 
@@ -141,7 +142,7 @@ transform `TilePlacement` cannot express.
 
 - Frame command buffer: Clear, DrawRasterTile, DrawVectorLayer, DrawLocationMarker, DrawRoute
 - Visible tiles with their screen placement, in device pixels
-- Describes the frame, it does not draw it. The Android library draws on Canvas. No GPU backend is built
+- Describes the frame, it does not draw it. The Android library draws on Canvas and the iOS library with Core Graphics. No GPU backend is built
 
 ### Offline tile packages (Rust API only)
 
@@ -204,9 +205,17 @@ The published Kotlin library ships `arm64-v8a` and `x86_64` only, built by
 ## FFI API Reference
 
 All functions use the `tv_` prefix. Free a map with `tv_map_destroy` and every
-returned `char*` with `tv_string_free`. There is no generated C header: the
-declarations below are hand-written, and the JNI glue declares its externs the
-same way.
+returned `char*` with `tv_string_free`. `cbindgen` generates
+[`terravista.h`](../crates/terravista-ffi/include/terravista.h) from the Rust,
+and the Swift library imports it. After a change to the exported functions,
+regenerate it:
+
+```bash
+cargo install cbindgen --version 0.29.4 --locked
+cbindgen crates/terravista-ffi --output crates/terravista-ffi/include/terravista.h
+```
+
+The JNI glue declares the same functions by hand.
 
 No `tv_` call fetches a tile or draws one. The host does both, from the URLs and
 the placements the SDK gives it.
@@ -457,6 +466,13 @@ offline regions that are never evicted, draws the user location, and runs
 navigation. See [`android/README.md`](../android/README.md) for the install snippet,
 the `MapView` members and the offline behaviour.
 
+### iOS library
+
+iOS apps add the Swift package and put `MapView` in a UIKit view, or
+`MapViewRepresentable` in a SwiftUI one. It has the drawing, disk cache, offline
+regions, user location and navigation of the Android library. See
+[`ios/README.md`](../ios/README.md).
+
 ### Calling the C ABI from JNI
 
 Kotlin cannot call a `tv_` function directly, so a small C library sits between
@@ -483,12 +499,12 @@ Unchecked items are not built.
 - [x] **v0.4**: MVT (Mapbox Vector Tile) decoding
 - [ ] Planned: a style spec the renderer reads. `terravista_core::style` holds style structs, but nothing reads them, no `tv_` function reaches them, and a Mapbox GL JSON style does not deserialize into them
 - [ ] Planned: Vulkan rendering backend (Android)
-- [ ] Planned: iOS binding, then a Metal rendering backend
+- [ ] iOS library in Swift, distributed through Swift Package Manager: in `ios/`, not released
+- [ ] Planned: Metal rendering backend (iOS)
 - [ ] Planned: annotation layers (markers, polylines, polygons)
 - [ ] Planned: clustering for point features
 - [ ] Planned: 3D terrain mesh from DEM tiles
 - [ ] Planned: globe view (non-Mercator) for low zoom levels
-- [ ] Planned: Swift Package Manager distribution
 - [ ] Planned: stable C ABI with semantic versioning guarantees
 
 ---
