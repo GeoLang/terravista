@@ -28,9 +28,7 @@ struct ContentView: View {
         }
         .alert(
             model.regionOffer?.isTooLarge == true ? "Region too large" : "Save this view?",
-            isPresented: Binding(
-                get: { model.regionOffer != nil },
-                set: { isPresented in if !isPresented { model.regionOffer = nil } }),
+            isPresented: $model.isOfferingRegion,
             presenting: model.regionOffer
         ) { offer in
             if offer.isTooLarge {

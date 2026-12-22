@@ -127,7 +127,7 @@ jobs:
         run: |
           for log in "$RUNNER_TEMP"/*.log; do
             echo "== $log"
-            grep -n -A 12 -E 'error:|Fatal error|FAILED|Restarting after' "$log" || echo "no errors in this log"
+            grep -n -A 12 -E 'error:|Fatal error|FAILED|Restarting after|Stack dump:' "$log" || echo "no errors in this log"
           done
           if [ -e "$RUNNER_TEMP/tests.xcresult" ]; then
             xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/tests.xcresult"

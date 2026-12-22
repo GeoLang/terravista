@@ -336,16 +336,15 @@ final class MapViewTests: XCTestCase {
 
     // MARK: - SwiftUI
 
-    private final class CameraState {
-        var camera = CameraPosition(latitude: 51.5, longitude: -0.1, zoom: 12, bearing: 30)
+    private final class CameraState: ObservableObject {
+        @Published var camera = CameraPosition(latitude: 51.5, longitude: -0.1, zoom: 12, bearing: 30)
     }
 
     func testTheRepresentableMovesTheMapAndReportsItsMoves() async throws {
         let state = CameraState()
         let map = makeMap(TestSource())
         let representable = MapViewRepresentable(
-            camera: Binding(
-                get: { @MainActor in state.camera }, set: { @MainActor in state.camera = $0 }),
+            camera: ObservedObject(wrappedValue: state).projectedValue.camera,
             maxZoom: 14,
             tileUrlTemplate: TestSource().template)
 

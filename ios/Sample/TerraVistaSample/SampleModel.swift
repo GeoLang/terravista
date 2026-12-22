@@ -94,7 +94,8 @@ final class SampleModel: ObservableObject, RegionDownloadListener {
     @Published private(set) var isLocating = false
     @Published private(set) var download: RegionDownload?
     @Published private(set) var hasSavedRegion = false
-    @Published var regionOffer: RegionOffer?
+    @Published private(set) var regionOffer: RegionOffer?
+    @Published var isOfferingRegion = false
     @Published var basemap = basemaps[0] {
         didSet {
             map.tileUrlTemplate = basemap.tileUrlTemplate
@@ -247,6 +248,7 @@ final class SampleModel: ObservableObject, RegionDownloadListener {
                 minLatitude: bounds.minLatitude, minLongitude: bounds.minLongitude,
                 maxLatitude: bounds.maxLatitude, maxLongitude: bounds.maxLongitude,
                 minZoom: minZoom, maxZoom: maxZoom))
+        isOfferingRegion = true
     }
 
     func startDownload(_ offer: RegionOffer) {
