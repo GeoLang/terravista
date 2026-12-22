@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- 2026-12-22: on Android, `MapView.diskCacheBytes` no longer counts the first tile
+  written after the map is created twice.
+- 2026-12-22: on Android, a tile request for a previous `tileUrlTemplate` or
+  `vectorTileUrlTemplate` that finishes late no longer lets the same tile of the
+  current one be requested twice.
+
 ## [0.5.0] - 2026-12-22
 
 - 2026-12-22: iOS library, a Swift package for iOS 16 and later in `ios/`. It has

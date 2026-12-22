@@ -56,6 +56,8 @@ class MapView @JvmOverloads constructor(
         const val DEFAULT_DISK_CACHE_BYTES = 512L * 1024 * 1024
     }
 
+    private data class TileRequest(val source: String, val z: Int, val x: Int, val y: Int)
+
     /** The core is not thread safe, so every native call happens under this. */
     private val sdk = Any()
     private var handle: Long = 0L
@@ -63,8 +65,8 @@ class MapView @JvmOverloads constructor(
     private val density: Float = resources.displayMetrics.density
 
     private val fetchers = Executors.newFixedThreadPool(FETCH_THREADS)
-    private val inFlight: MutableSet<Long> = ConcurrentHashMap.newKeySet()
-    private val vectorInFlight: MutableSet<Long> = ConcurrentHashMap.newKeySet()
+    private val inFlight: MutableSet<TileRequest> = ConcurrentHashMap.newKeySet()
+    private val vectorInFlight: MutableSet<TileRequest> = ConcurrentHashMap.newKeySet()
     private val tiles = TileFetcher()
 
     private val tileStore = TileStore(
@@ -167,7 +169,6 @@ class MapView @JvmOverloads constructor(
                 TerraVistaNative.setTileUrl(handle, value)
                 TerraVistaNative.cacheClear(handle)
             }
-            inFlight.clear()
             decoded.clear()
             invalidate()
         }
@@ -189,7 +190,6 @@ class MapView @JvmOverloads constructor(
                 TerraVistaNative.setVectorTileUrl(handle, value ?: "")
                 TerraVistaNative.vectorCacheClear(handle)
             }
-            vectorInFlight.clear()
             invalidate()
         }
 
@@ -843,8 +843,8 @@ class MapView @JvmOverloads constructor(
     // ── Tiles ────────────────────────────────────────────────────────────────
 
     private fun requestTile(z: Int, x: Int, y: Int) {
-        val key = tileKey(z, x, y)
-        if (fetchers.isShutdown || !inFlight.add(key)) return
+        val request = TileRequest(rasterSource, z, x, y)
+        if (fetchers.isShutdown || !inFlight.add(request)) return
 
         val candidates = synchronized(sdk) { tileAndMissingParentsLocked(z, x, y) }
         fetchers.submit {
@@ -854,7 +854,7 @@ class MapView @JvmOverloads constructor(
             } catch (e: Exception) {
                 Log.w(TAG, "tile $z/$x/$y failed: $e")
             } finally {
-                inFlight.remove(key)
+                inFlight.remove(request)
             }
         }
     }
@@ -876,7 +876,6 @@ class MapView @JvmOverloads constructor(
     }
 
     private fun requestVectorTile(z: Int, x: Int, y: Int) {
-        val key = tileKey(z, x, y)
         val tile = synchronized(sdk) {
             if (handle == 0L || TerraVistaNative.vectorCacheHas(handle, z, x, y)) {
                 null
@@ -884,7 +883,8 @@ class MapView @JvmOverloads constructor(
                 vectorTileLocked(z, x, y)
             }
         } ?: return
-        if (fetchers.isShutdown || !vectorInFlight.add(key)) return
+        val request = TileRequest(tile.source, z, x, y)
+        if (fetchers.isShutdown || !vectorInFlight.add(request)) return
 
         fetchers.submit {
             try {
@@ -893,7 +893,7 @@ class MapView @JvmOverloads constructor(
             } catch (e: Exception) {
                 Log.w(TAG, "vector tile $z/$x/$y failed: $e")
             } finally {
-                vectorInFlight.remove(key)
+                vectorInFlight.remove(request)
             }
         }
     }

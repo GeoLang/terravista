@@ -429,36 +429,38 @@ Rust core.
 
 ## Parts
 
-- [ ] `cbindgen.toml` and the committed `terravista.h`, with the CI
+- [x] `cbindgen.toml` and the committed `terravista.h`, with the CI
       diff check.
 - [ ] `terravista_jni.c` includes `terravista.h` and drops its own
       declarations. `android/tools/build-natives.sh` passes
       `-I crates/terravista-ffi/include` to clang, rebuilds the natives
       and rewrites `native-source.sha256`, and the symbol list is
       unchanged.
-- [ ] `ios/build-xcframework.sh` and `ios/include/module.modulemap`.
-- [ ] `Package.swift` with the local and release binary targets.
-- [ ] `MapView.swift`: camera, raster tiles, parent tiles, vector
+- [x] `ios/build-xcframework.sh` and `ios/include/module.modulemap`.
+- [x] `Package.swift` with the local and release binary targets.
+- [x] `MapView.swift`: camera, raster tiles, parent tiles, vector
       features, location dot, touches.
-- [ ] `CameraPosition.swift`, `Navigation.swift`.
-- [ ] `TileFetcher.swift`, `TileLoader.swift`, `TileStore.swift`,
+- [x] `CameraPosition.swift`, `Navigation.swift`.
+- [x] `TileFetcher.swift`, `TileLoader.swift`, `TileStore.swift`,
       `RegionStore.swift`.
-- [ ] `MapViewRepresentable.swift`.
-- [ ] `TerraVistaTests` as under Tests.
-- [ ] The sample app: basemap menu, vector source, region download,
+- [x] `MapViewRepresentable.swift`.
+- [x] `TerraVistaTests` as under Tests.
+- [x] The sample app: basemap menu, vector source, region download,
       simulated walk, CoreLocation button.
-- [ ] The `ios-macos` CI job with the x86_64 sample artifact, and the
+- [x] The `ios-macos` CI job with the x86_64 sample artifact, and the
       check that `TERRAVISTA_LOCAL_FFI` reaches the manifest.
-- [ ] The `ios-intel-macos` CI job running XCTest on the x86_64
+- [x] The `ios-intel-macos` CI job running XCTest on the x86_64
       simulator.
 - [ ] The sample artifact launched in the MacBook Air's iOS 16.2
       simulator.
-- [ ] `ios-release.yml` with the version bump, and a first release with
+- [x] `ios-release.yml` with the version bump, and a first release with
       the XCFramework zip.
-- [ ] `ios/README.md` with install and use, and the iOS lines in
-      `README.md`, `docs/reference.md` (architecture, roadmap),
-      `CHANGELOG.md` and the `description` fields in `Cargo.toml` and
-      `crates/terravista-ffi/Cargo.toml`.
+- [x] `ios/README.md` with install and use, and the iOS lines in
+      `README.md`, `docs/reference.md` (architecture, roadmap) and
+      `CHANGELOG.md`.
+- [ ] iOS in the `description` fields of `Cargo.toml` and
+      `crates/terravista-ffi/Cargo.toml`. Both files are part of
+      `native-source.sha256`, so this needs the Android libraries rebuilt.
 
 ## Sources
 

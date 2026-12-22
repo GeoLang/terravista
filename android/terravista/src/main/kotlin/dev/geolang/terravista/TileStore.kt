@@ -72,12 +72,12 @@ internal class TileStore(private val root: File, @Volatile var maxBytes: Long) {
 
     fun write(source: String, z: Int, x: Int, y: Int, bytes: ByteArray) {
         val directory = File(root, source)
-        // a refetch replaces a tile rather than adding one
-        val replaced = File(directory, tileName(z, x, y)).length()
-        if (!writeTile(directory, z, x, y, bytes)) return
-
         synchronized(lock) {
             if (totalBytes < 0) totalBytes = measure()
+            // a refetch replaces a tile rather than adding one
+            val replaced = File(directory, tileName(z, x, y)).length()
+            if (!writeTile(directory, z, x, y, bytes)) return
+
             totalBytes += bytes.size - replaced
             if (totalBytes > maxBytes) evictTo((maxBytes * EVICT_TO).toLong())
         }

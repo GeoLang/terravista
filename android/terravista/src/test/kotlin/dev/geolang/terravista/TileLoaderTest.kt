@@ -99,6 +99,26 @@ class TileLoaderTest {
     }
 
     @Test
+    fun theFirstTileWrittenIsCountedOnce() {
+        val store = TileStore(cacheRoot, maxBytes = 1_000_000)
+
+        store.write("osm", 3, 1, 2, image)
+
+        assertEquals(image.size.toLong(), store.sizeBytes())
+    }
+
+    @Test
+    fun aFirstWriteOverASavedTileCountsOnlyTheNewBytes() {
+        assertTrue(writeTile(File(cacheRoot, "osm"), 3, 1, 2, errorPage))
+        val store = TileStore(cacheRoot, maxBytes = 1_000_000)
+
+        store.write("osm", 3, 1, 2, image)
+        store.write("osm", 3, 1, 3, image)
+
+        assertEquals(2L * image.size, store.sizeBytes())
+    }
+
+    @Test
     fun aRegionDoesNotSaveAnErrorPage() {
         val served = tile("osm", 1, 0, 0)
         val broken = tile("osm", 1, 1, 0)
