@@ -15,11 +15,11 @@
 
 ## Overview
 
-The Rust core holds map state and does the map math. It has no HTTP client and no GPU code. The Kotlin library in [`android/`](../android/README.md) fetches tiles over HTTP and draws raster and MVT tiles on Canvas. The Swift library in [`ios/`](../ios/README.md) does the same with Core Graphics, and is not in a release yet. There is no macOS binding.
+The Rust core holds map state and does the map math. It has no HTTP client and no GPU code. The Kotlin library in [`android/`](../android/README.md) fetches tiles over HTTP and draws raster and MVT tiles on Canvas. The Swift library in [`ios/`](../ios/README.md) does the same with Core Graphics. There is no macOS binding.
 
 ### Status
 
-Version 0.4.1.
+Version 0.5.0.
 
 **What works today**
 
@@ -499,7 +499,7 @@ Unchecked items are not built.
 - [x] **v0.4**: MVT (Mapbox Vector Tile) decoding
 - [ ] Planned: a style spec the renderer reads. `terravista_core::style` holds style structs, but nothing reads them, no `tv_` function reaches them, and a Mapbox GL JSON style does not deserialize into them
 - [ ] Planned: Vulkan rendering backend (Android)
-- [ ] iOS library in Swift, distributed through Swift Package Manager: in `ios/`, not released
+- [x] **v0.5**: iOS library in Swift, distributed through Swift Package Manager
 - [ ] Planned: Metal rendering backend (iOS)
 - [ ] Planned: annotation layers (markers, polylines, polygons)
 - [ ] Planned: clustering for point features

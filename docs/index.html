@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TerraVista: Mobile Map SDK for Android and iOS</title>
-<meta name="description" content="Camera and viewport math, gesture recognition, tile caching, MVT decoding and turn-by-turn navigation, in a Rust library behind a flat C FFI. The Kotlin MapView on top of it fetches tiles over HTTP and draws them on Canvas. A Swift MapView for iOS is in the repository and not released yet.">
+<meta name="description" content="Camera and viewport math, gesture recognition, tile caching, MVT decoding and turn-by-turn navigation, in a Rust library behind a flat C FFI. The Kotlin MapView on top of it fetches tiles over HTTP and draws them on Canvas. A Swift MapView for iOS does the same with Core Graphics.">
 <link rel="stylesheet" href="/assets/geolang-pages.css">
 </head>
 <body>
@@ -25,7 +25,7 @@
 <section class="hero">
     <div class="hero-content container">
         <h1><span>TerraVista</span></h1>
-        <p class="hero-sub">Camera and viewport math, gesture recognition, tile caching, MVT decoding and turn-by-turn navigation, in a Rust library behind a flat C FFI. The Kotlin <code>MapView</code> on top of it fetches tiles over HTTP and draws them on Canvas. A Swift <code>MapView</code> for iOS is in the repository and not released yet.</p>
+        <p class="hero-sub">Camera and viewport math, gesture recognition, tile caching, MVT decoding and turn-by-turn navigation, in a Rust library behind a flat C FFI. The Kotlin <code>MapView</code> on top of it fetches tiles over HTTP and draws them on Canvas. A Swift <code>MapView</code> for iOS does the same with Core Graphics.</p>
         <div class="hero-actions">
             <a class="btn btn-accent" href="#api">C API</a>
             <a class="btn" href="./api/">Rust docs</a>
@@ -166,7 +166,7 @@
 <section id="integration"><div class="container">
 <div class="eyebrow">Platforms</div>
 <h2 class="section-title">Platform Integration</h2>
-<p class="section-desc">An Android app takes <code>com.github.GeoLang:terravista</code> from JitPack and puts <code>MapView</code> in a layout. It gets raster and vector tiles, a disk cache read before the network, offline regions that are never evicted, a user location dot and route progress. The <a href="https://github.com/GeoLang/terravista/tree/master/android">Android README</a> covers the full API. The iOS library is a Swift package with the same features, described in the <a href="https://github.com/GeoLang/terravista/tree/master/ios">iOS README</a>. It is not released yet.</p>
+<p class="section-desc">An Android app takes <code>com.github.GeoLang:terravista</code> from JitPack and puts <code>MapView</code> in a layout. It gets raster and vector tiles, a disk cache read before the network, offline regions that are never evicted, a user location dot and route progress. The <a href="https://github.com/GeoLang/terravista/tree/master/android">Android README</a> covers the full API. The iOS library is a Swift package with the same features, described in the <a href="https://github.com/GeoLang/terravista/tree/master/ios">iOS README</a>.</p>
 <div class="code-section">
 <div class="code-block">
 <div class="code-header">
@@ -174,7 +174,7 @@
 <span class="code-lang">Kotlin</span>
 </div>
 <pre><span class="cm">// app/build.gradle.kts, with https://jitpack.io in the repositories</span>
-<span class="fn">implementation</span>(<span class="str">"com.github.GeoLang:terravista:0.4.1"</span>)
+<span class="fn">implementation</span>(<span class="str">"com.github.GeoLang:terravista:0.5.0"</span>)
 
 <span class="cm">// an Activity whose layout holds a dev.geolang.terravista.MapView</span>
 <span class="kw">val</span> map = <span class="fn">findViewById</span>&lt;<span class="ty">MapView</span>&gt;(R.id.map)
@@ -192,7 +192,7 @@ map.<span class="fn">destroy</span>()</pre>
 <section id="status"><div class="container">
 <div class="eyebrow">Status</div>
 <h2 class="section-title">What Works in v0.4</h2>
-<p class="section-desc">The core holds map state and math. It does not talk to the network and it does not touch the GPU. The Android library fetches over HTTP and draws on Canvas. The iOS library does the same with Core Graphics and is not released yet.</p>
+<p class="section-desc">The core holds map state and math. It does not talk to the network and it does not touch the GPU. The Android library fetches over HTTP and draws on Canvas. The iOS library does the same with Core Graphics.</p>
 <div aria-label="What Works in v0.4" class="table-scroll" role="region" tabindex="0"><table class="comparison-table">
 <thead>
 <tr>
@@ -254,8 +254,8 @@ map.<span class="fn">destroy</span>()</pre>
 </tr>
 <tr>
 <td>iOS library</td>
-<td class="cross">Not released</td>
-<td>The Swift package is in <code>ios/</code></td>
+<td class="check">✓ Works</td>
+<td>A Swift package for iOS 16 and later, in <code>ios/</code></td>
 </tr>
 <tr>
 <td>Metal rendering (iOS)</td>

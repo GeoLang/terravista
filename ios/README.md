@@ -5,9 +5,6 @@ prebuilt in an XCFramework, so an app needs no Rust toolchain.
 
 ## Install
 
-No release has the XCFramework yet. Until 0.5.0 is released, build from source
-as below.
-
 ```swift
 .package(url: "https://github.com/GeoLang/terravista", from: "0.5.0")
 ```

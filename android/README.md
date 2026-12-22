@@ -19,7 +19,7 @@ dependencyResolutionManagement {
 
 // app/build.gradle.kts
 dependencies {
-    implementation("com.github.GeoLang:terravista:0.4.1")
+    implementation("com.github.GeoLang:terravista:0.5.0")
 }
 ```
 
@@ -230,7 +230,7 @@ image or a vector tile counts as a missing tile and is not saved.
 cd android
 ./gradlew :terravista:assembleRelease      # AAR
 ./gradlew :sample:installDebug             # sample on a connected device
-./gradlew :terravista:publishToMavenLocal  # com.github.GeoLang:terravista:0.4.1
+./gradlew :terravista:publishToMavenLocal  # com.github.GeoLang:terravista:0.5.0
 ```
 
 Needs JDK 17 or later. The Gradle 8.14 wrapper does not run on JDK 25, so if that is your default

@@ -7,8 +7,7 @@
 TerraVista is a mobile map SDK for Android and iOS. The Rust core handles the
 camera, gestures, tile caching, MVT decoding and turn-by-turn navigation. The
 Kotlin `MapView` fetches tiles over HTTP and draws raster and vector tiles on
-Canvas. The Swift `MapView` does the same with Core Graphics, and is not in a
-release yet.
+Canvas. The Swift `MapView` does the same with Core Graphics.
 
 ## Quick Start
 
@@ -16,7 +15,7 @@ Add [JitPack](https://jitpack.io/) to your Gradle repositories and add the
 library to the app's dependencies:
 
 ```kotlin
-implementation("com.github.GeoLang:terravista:0.4.1")
+implementation("com.github.GeoLang:terravista:0.5.0")
 ```
 
 See the [Android guide](android/README.md) for `MapView` setup. To try the
