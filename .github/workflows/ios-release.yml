@@ -9,6 +9,7 @@ on:
         type: string
 
 permissions:
+  actions: write
   contents: write
 
 concurrency:
@@ -95,3 +96,6 @@ jobs:
           curl -fsSL --retry 5 -o "$RUNNER_TEMP/published.zip" \
             "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/TerraVistaFFI.xcframework.zip"
           echo "$CHECKSUM  $RUNNER_TEMP/published.zip" | shasum -a 256 -c -
+      # github starts no workflow for a tag pushed with GITHUB_TOKEN
+      - name: Run CI on the tag
+        run: gh workflow run ci.yml --ref "v$VERSION"
