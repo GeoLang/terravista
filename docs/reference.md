@@ -31,7 +31,7 @@ Version 0.5.0.
 - Turn-by-turn navigation over a pre-computed route
 - User location with camera tracking modes
 - Render command buffer: describes what to draw, in screen coordinates
-- C FFI covering map lifecycle, camera, gestures, raster and vector caches, per-layer styling, offline regions, projection, user location and navigation
+- C FFI covering map lifecycle, camera, gestures, raster and vector caches, styling, offline regions, projection, user location and navigation
 - Kotlin `MapView` on JitPack, with a disk tile cache and saved offline regions
 
 The offline vector store and TVPK tile packages are Rust API only. No `tv_` function reaches them.
@@ -112,7 +112,7 @@ transform `TilePlacement` cannot express.
 - MVT spec v2 decoding by [`jung-mvt`](https://github.com/GeoLang/jung): layers, features, points, lines, polygons and attributes
 - Ring winding decides holes, so a multipolygon keeps its parts
 - Coordinates stay in tile units, so placing a tile is a scale and a translate
-- A fixed default look per layer name, no style spec, no labels and no fonts
+- Drawn with a Mapbox GL style document read by [`jung-style`](https://github.com/GeoLang/jung), or with a fixed look per layer name. No labels and no fonts
 - Vector tiles cache and draw alongside raster ones, from their own URL template
 
 ### Offline vector store (Rust API only)
@@ -318,8 +318,13 @@ bool tv_vector_cache_put(TvMapState* state, uint8_t z, uint32_t x, uint32_t y,
 bool tv_vector_cache_has(const TvMapState* state, uint8_t z, uint32_t x, uint32_t y);
 void tv_vector_cache_clear(TvMapState* state);
 
-// How one layer draws, over the built-in look. Alpha 0 means do not paint, so a
-// transparent fill leaves a polygon as an outline.
+// Draw with a Mapbox GL style document, null for the built-in look. Returns null
+// once the style is set, or why it cannot be drawn, which the caller must free.
+char* tv_map_set_style(TvMapState* state, const char* style_json);
+
+// How one layer draws in the built-in look. Alpha 0 means do not paint, so a
+// transparent fill leaves a polygon as an outline. False while a style document
+// is set.
 bool tv_map_set_layer_style(TvMapState* state, const char* layer_name,
                             uint32_t fill_argb, uint32_t stroke_argb, float stroke_width);
 
@@ -353,6 +358,20 @@ frame's layer table. Both the index and the table only hold until the next
 
 Vector tiles are a second source: they cache and draw alongside the raster ones,
 each with its own URL template.
+
+#### Style documents
+
+`tv_map_set_style` takes a Mapbox GL style document. A failed call leaves the map
+with the style it had, and the text has the layer's id and the reason, for
+example `layer "relief": layer type "hillshade" is not supported`.
+
+- `background`, `fill`, `line` and `circle` layers draw, in document order. `symbol` layers load and draw nothing. Any other type is an error
+- `source-layer`, `filter`, `minzoom`, `maxzoom` and `visibility` are applied. Both filter forms work
+- Read properties: `background-color`, `background-opacity`, `fill-color`, `fill-opacity`, `line-color`, `line-width`, `line-opacity`, `circle-color`, `circle-opacity`, `circle-radius`. Each takes a constant, an expression or a `stops` function. Any other property is ignored, so dashes, patterns, casings from `line-gap-width` and outlines from `fill-outline-color` are not drawn
+- Expressions are the [subset `jung-style` evaluates](https://github.com/GeoLang/jung/blob/master/docs/reference.md#expression-operators). Another operator is an error
+- `sources` is not read. The tiles come from `tv_map_set_vector_tile_url`, so layers that name two sources are an error
+- The style's zoom is the map's zoom minus 1, because Mapbox GL counts zoom for 512 px tiles. Widths and radii are multiplied by the device pixel ratio
+- A `background` layer is one polygon feature, named by the layer's id, over the raster tiles
 
 ### Offline Regions
 
@@ -497,7 +516,6 @@ Unchecked items are not built.
 - [x] **v0.2**: Gradle distribution for Android, published through JitPack
 - [x] **v0.3**: turn-by-turn navigation and user location in the Android library
 - [x] **v0.4**: MVT (Mapbox Vector Tile) decoding
-- [ ] Planned: a style spec the renderer reads. `terravista_core::style` holds style structs, but nothing reads them, no `tv_` function reaches them, and a Mapbox GL JSON style does not deserialize into them
 - [ ] Planned: Vulkan rendering backend (Android)
 - [x] **v0.5**: iOS library in Swift, distributed through Swift Package Manager
 - [ ] Planned: Metal rendering backend (iOS)
@@ -522,7 +540,7 @@ Unchecked items are not built.
 | [Ptolemy](https://github.com/GeoLang/ptolemy) | Versioned geodatabase platform |
 | [GeoDukt](https://github.com/GeoLang/geodukt) | Data pipeline/ETL |
 | [GeoGit](https://github.com/GeoLang/geogit) | Versioned geodata |
-| [Jung](https://github.com/GeoLang/jung) | Symbology and cartographic rendering |
+| [Jung](https://github.com/GeoLang/jung) | Symbology and cartographic rendering. Decodes the vector tiles and reads the style documents |
 | [Fluvius](https://github.com/GeoLang/fluvius) | Real-time streaming |
 | [Panoptes](https://github.com/GeoLang/panoptes) | AI feature extraction from imagery |
 | [Projicio](https://github.com/GeoLang/projicio) | CRS/projection library |

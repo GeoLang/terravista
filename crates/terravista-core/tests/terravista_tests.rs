@@ -5,7 +5,6 @@ use terravista_core::location::*;
 use terravista_core::mvt::*;
 use terravista_core::renderer::*;
 use terravista_core::route::*;
-use terravista_core::style::*;
 use terravista_core::tile_cache::*;
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -168,62 +167,6 @@ fn test_tile_cache_insert_and_get() {
     };
     cache.insert(tile);
     assert!(cache.get(&coord).is_some());
-}
-
-// ═══════════════════════════════════════════════════════════════════════════
-// Style tests
-// ═══════════════════════════════════════════════════════════════════════════
-
-#[test]
-fn test_color_value_constant() {
-    let color = ColorValue::Constant([1.0, 0.0, 0.0, 1.0]);
-    let result = color.evaluate(10.0);
-    assert_eq!(result, [1.0, 0.0, 0.0, 1.0]);
-}
-
-#[test]
-fn test_color_value_stops_interpolation() {
-    let color = ColorValue::Stops(vec![
-        (0.0, [0.0, 0.0, 0.0, 1.0]),
-        (20.0, [1.0, 1.0, 1.0, 1.0]),
-    ]);
-    let result = color.evaluate(10.0);
-    // Should be interpolated to ~0.5
-    assert!((result[0] - 0.5).abs() < 0.1);
-}
-
-#[test]
-fn test_map_style_serialization() {
-    let style = MapStyle {
-        name: "Test Style".into(),
-        sources: vec![Source {
-            id: "osm".into(),
-            source_type: SourceType::Vector,
-            url: None,
-            tile_url: Some("https://tiles.example.com/{z}/{x}/{y}.mvt".into()),
-            min_zoom: Some(0),
-            max_zoom: Some(14),
-        }],
-        layers: vec![StyleLayer {
-            id: "water".into(),
-            source: "osm".into(),
-            source_layer: Some("water".into()),
-            layer_type: LayerType::Fill,
-            paint: Paint {
-                fill_color: Some(ColorValue::Constant([0.0, 0.0, 1.0, 1.0])),
-                fill_opacity: Some(0.8),
-                ..Default::default()
-            },
-            min_zoom: None,
-            max_zoom: None,
-            filter: None,
-        }],
-    };
-
-    let json = serde_json::to_string(&style).unwrap();
-    let back: MapStyle = serde_json::from_str(&json).unwrap();
-    assert_eq!(back.name, "Test Style");
-    assert_eq!(back.layers.len(), 1);
 }
 
 // ═══════════════════════════════════════════════════════════════════════════

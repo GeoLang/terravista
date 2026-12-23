@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- 2026-12-23: `tv_map_set_style`, and `setStyle` in Kotlin and Swift, draw vector
+  tiles with a Mapbox GL style document. `background`, `fill`, `line` and `circle`
+  layers are drawn. `symbol` layers are not.
+- 2026-12-23: line widths, circle radii and opacity follow the zoom.
+- 2026-12-23: `setLayerStyle` returns false while a style document is set.
+- 2026-12-23: the unused `terravista_core::style` structs are removed.
 - 2026-12-22: on Android, `MapView.diskCacheBytes` no longer counts the first tile
   written after the map is created twice.
 - 2026-12-22: on Android, a tile request for a previous `tileUrlTemplate` or

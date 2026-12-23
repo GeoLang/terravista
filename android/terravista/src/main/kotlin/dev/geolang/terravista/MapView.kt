@@ -178,8 +178,8 @@ class MapView @JvmOverloads constructor(
      * `https://tiles.example.com/{z}/{x}/{y}.mvt`, or null for none.
      *
      * Vector tiles draw over the raster ones, so a map can carry both. Features
-     * are drawn with a fixed look per layer name, which [setLayerStyle]
-     * overrides; there is no style spec and no labels.
+     * are drawn with the style from [setStyle], or without one with a fixed look
+     * per layer name, which [setLayerStyle] overrides. There are no labels.
      */
     var vectorTileUrlTemplate: String? = null
         set(value) {
@@ -193,6 +193,14 @@ class MapView @JvmOverloads constructor(
             invalidate()
         }
 
+    fun setStyle(styleJson: String?) {
+        val error = synchronized(sdk) {
+            if (handle == 0L) null else TerraVistaNative.setStyle(handle, styleJson)
+        }
+        if (error != null) throw IllegalArgumentException(error)
+        invalidate()
+    }
+
     /**
      * Set how one vector layer draws, by the layer's name in the source.
      *
@@ -201,7 +209,8 @@ class MapView @JvmOverloads constructor(
      * device pixels, like [Paint.setStrokeWidth]. A name the source does not
      * serve is kept anyway, ready for a source that serves it.
      *
-     * Returns false when the native map has been destroyed.
+     * Returns false when the native map has been destroyed, or while a style from
+     * [setStyle] is set.
      */
     fun setLayerStyle(
         layerName: String,

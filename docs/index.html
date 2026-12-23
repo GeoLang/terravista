@@ -68,7 +68,7 @@
 </div>
 <div class="feature-card">
 <h3>Vector Tiles</h3>
-<p>MVT decoding by <code>jung-mvt</code>, straight to screen-space points, lines and polygons with holes. Each layer name gets a fixed look, and one call overrides a layer's fill, stroke and width. There is no style spec and no labels.</p>
+<p>MVT decoding by <code>jung-mvt</code>, straight to screen-space points, lines and polygons with holes. A Mapbox GL style document sets the look, or without one each layer name gets a fixed look that one call overrides. There are no labels.</p>
 </div>
 <div class="feature-card">
 <h3>Turn-by-Turn Navigation</h3>
@@ -150,6 +150,7 @@
 <tr><td>tv_map_set_vector_tile_url(state, url)</td><td>Set the MVT source's own template</td></tr>
 <tr><td>tv_vector_cache_put(state, z, x, y, bytes, len)</td><td>Decode and store a vector tile</td></tr>
 <tr><td>tv_map_vector_frame(state)</td><td>Recompute the frame's vector geometry</td></tr>
+<tr><td>tv_map_set_style(state, json)</td><td>Draw vector tiles with a Mapbox GL style document</td></tr>
 <tr><td>tv_map_set_layer_style(state, name, fill, stroke, w)</td><td>Override one vector layer's look</td></tr>
 <tr><td>tv_region_tile_count(minLat, minLon, maxLat, maxLon, minZ, maxZ)</td><td>What a region costs, without enumerating it</td></tr>
 <tr><td>tv_region_plan(state, ...)</td><td>Enumerate a region's tiles for the host to fetch</td></tr>
@@ -229,8 +230,8 @@ map.<span class="fn">destroy</span>()</pre>
 </tr>
 <tr>
 <td>Style spec</td>
-<td class="cross">Planned</td>
-<td>Not built. Style structs exist in the core, but nothing reads them and no <code>tv_</code> function reaches them. Each layer name gets a fixed look, overridable per layer</td>
+<td class="check">✓ Works</td>
+<td>Fill, line, circle and background layers of a Mapbox GL style document, with filters, expressions and zoom ranges. No labels, icons, dashes or patterns</td>
 </tr>
 <tr>
 <td>Turn-by-turn navigation</td>
@@ -240,7 +241,7 @@ map.<span class="fn">destroy</span>()</pre>
 <tr>
 <td>C FFI</td>
 <td class="check">✓ Works</td>
-<td>Map lifecycle, camera, gestures, raster and vector caches, per-layer styling, offline regions, projection, user location, navigation</td>
+<td>Map lifecycle, camera, gestures, raster and vector caches, styling, offline regions, projection, user location, navigation</td>
 </tr>
 <tr>
 <td>HTTP tile fetching</td>

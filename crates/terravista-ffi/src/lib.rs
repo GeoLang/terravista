@@ -23,9 +23,10 @@ use terravista_core::location::{Coordinate, TrackingMode};
 use terravista_core::mvt::{VectorTile, decode_tile};
 use terravista_core::renderer::{
     LayerStyle, RenderCommand, RenderFeature, RenderGeometry, TilePlacement, VectorStyle,
-    vector_tile_commands, visible_tiles,
+    style_document_commands, vector_tile_commands, visible_tiles,
 };
 use terravista_core::route::{Maneuver, NavStatus, NavigationUpdate, Navigator, Route, RouteStep};
+use terravista_core::style::{Style, parse_style_document};
 use terravista_core::tile_cache::{CacheConfig, OfflineRegion, TileCache, TileData, TileMeta};
 
 /// Opaque map state handle.
@@ -51,7 +52,8 @@ pub struct TvMapState {
 /// flattened frame the host reads back.
 struct VectorState {
     cache: TileCache,
-    style: VectorStyle,
+    default_style: VectorStyle,
+    style_document: Option<Style>,
     decoded: HashMap<TileCoord, VectorTile>,
     features: Vec<TvVectorFeature>,
     /// x and y interleaved.
@@ -84,7 +86,8 @@ pub extern "C" fn tv_map_create(
         nav_last: None,
         vector: VectorState {
             cache: TileCache::new(CacheConfig::default()),
-            style: VectorStyle::default(),
+            default_style: VectorStyle::default(),
+            style_document: None,
             decoded: HashMap::new(),
             features: Vec::new(),
             coords: Vec::new(),
@@ -705,7 +708,40 @@ pub unsafe extern "C" fn tv_map_vector_tile_url(
     }
 }
 
-/// Set how one vector layer draws, by name.
+/// # Safety
+/// `state` must be a valid pointer and `style_json` must be a valid pointer or
+/// null.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tv_map_set_style(
+    state: *mut TvMapState,
+    style_json: *const c_char,
+) -> *mut c_char {
+    let Some(s) = (unsafe { state.as_mut() }) else {
+        return error_text("the map is null");
+    };
+    if style_json.is_null() {
+        s.vector.style_document = None;
+        return std::ptr::null_mut();
+    }
+    let Ok(json) = unsafe { CStr::from_ptr(style_json) }.to_str() else {
+        return error_text("the style is not UTF-8");
+    };
+    match parse_style_document(json) {
+        Ok(document) => {
+            s.vector.style_document = Some(document);
+            std::ptr::null_mut()
+        }
+        Err(error) => error_text(&error.to_string()),
+    }
+}
+
+fn error_text(message: &str) -> *mut c_char {
+    CString::new(message.replace('\0', " "))
+        .expect("the message has no NUL left")
+        .into_raw()
+}
+
+/// Set how one vector layer draws, by name, while no style document is set.
 ///
 /// Colors are `0xAARRGGBB`, and an alpha of zero means do not paint, so a
 /// polygon layer with a zero fill draws as an outline. `stroke_width` is in
@@ -713,7 +749,8 @@ pub unsafe extern "C" fn tv_map_vector_tile_url(
 /// no source serves is stored anyway, ready for a source that does. Takes
 /// effect on the next `tv_map_vector_frame`.
 ///
-/// Returns false on a null pointer or a name that is not UTF-8.
+/// Returns false on a null pointer, a name that is not UTF-8, or while a style
+/// document from `tv_map_set_style` is set.
 ///
 /// # Safety
 /// `state` and `layer_name` must be valid pointers.
@@ -728,14 +765,14 @@ pub unsafe extern "C" fn tv_map_set_layer_style(
     let Some(s) = (unsafe { state.as_mut() }) else {
         return false;
     };
-    if layer_name.is_null() {
+    if layer_name.is_null() || s.vector.style_document.is_some() {
         return false;
     }
     let Ok(name) = unsafe { CStr::from_ptr(layer_name) }.to_str() else {
         return false;
     };
-    let point_radius = s.vector.style.for_layer(name).point_radius;
-    s.vector.style.layers.insert(
+    let point_radius = s.vector.default_style.for_layer(name).point_radius;
+    s.vector.default_style.layers.insert(
         name.to_string(),
         LayerStyle {
             fill_color: color_from_argb(fill_argb),
@@ -853,22 +890,35 @@ pub unsafe extern "C" fn tv_map_vector_frame(state: *mut TvMapState) -> u32 {
                 tile
             }
         };
-
-        let commands = vector_tile_commands(&tile, placement, &s.vector.style);
-        for command in commands {
-            let RenderCommand::DrawVectorLayer {
-                layer_name,
-                features,
-            } = command
-            else {
-                continue;
-            };
-            let layer_index = layer_index(&mut s.vector, &layer_name);
-            for feature in &features {
-                push_feature(&mut s.vector, feature, layer_index);
-            }
-        }
         visible.insert(coord, tile);
+    }
+
+    let tiles: Vec<(&TilePlacement, &VectorTile)> = s
+        .placements
+        .iter()
+        .filter_map(|placement| Some((placement, visible.get(&placement.coord)?)))
+        .collect();
+    let commands = match &s.vector.style_document {
+        Some(style) => style_document_commands(style, &tiles, &s.camera, &s.viewport),
+        None => tiles
+            .iter()
+            .flat_map(|(placement, tile)| {
+                vector_tile_commands(tile, placement, &s.vector.default_style)
+            })
+            .collect(),
+    };
+    for command in commands {
+        let RenderCommand::DrawVectorLayer {
+            layer_name,
+            features,
+        } = command
+        else {
+            continue;
+        };
+        let layer_index = layer_index(&mut s.vector, &layer_name);
+        for feature in &features {
+            push_feature(&mut s.vector, feature, layer_index);
+        }
     }
 
     // holding only what the frame drew keeps decoded tiles bounded by the screen
@@ -2349,5 +2399,118 @@ mod tests {
         assert_eq!(tv_distance_between(51.5, -0.1, 51.5, -0.1), 0.0);
         // due north
         assert!(tv_bearing_between(0.0, 0.0, 1.0, 0.0).abs() < 1e-9);
+    }
+
+    fn set_style(state: *mut TvMapState, json: &str) -> Option<String> {
+        let json = CString::new(json).unwrap();
+        take_string(unsafe { tv_map_set_style(state, json.as_ptr()) })
+    }
+
+    #[test]
+    fn test_a_style_document_replaces_the_default_look() {
+        let state = map();
+        let placement = first_visible_tile(state);
+        assert!(put_sample_tile(state, &placement));
+        let default_count = unsafe { tv_map_vector_frame(state) };
+
+        let style = r##"{"version": 8, "layers": [
+            {"id": "ground", "type": "background", "paint": {"background-color": "#102030"}},
+            {"id": "water", "type": "fill", "source": "map", "source-layer": "water",
+             "paint": {"fill-color": "#0000ff", "fill-opacity": 0.5}},
+            {"id": "roads", "type": "line", "source": "map", "source-layer": "roads",
+             "filter": ["==", "$type", "LineString"],
+             "paint": {"line-color": "#ff0000", "line-width": 2}},
+            {"id": "no roads", "type": "line", "source": "map", "source-layer": "roads",
+             "filter": ["has", "not an attribute"]}
+        ]}"##;
+        assert_eq!(set_style(state, style), None);
+        assert_eq!(unsafe { tv_map_vector_frame(state) }, 3);
+
+        let ground = feature_at(state, 0).unwrap();
+        assert_eq!(ground.kind, TV_VECTOR_POLYGON);
+        assert_eq!(ground.fill_argb, 0xFF102030);
+        let water = feature_at(state, 1).unwrap();
+        assert_eq!((water.fill_argb, water.stroke_argb), (0x800000FF, 0));
+        let road = feature_at(state, 2).unwrap();
+        assert_eq!((road.fill_argb, road.stroke_argb), (0, 0xFFFF0000));
+        let names: Vec<String> = (0..unsafe { tv_map_vector_layer_count(state) })
+            .map(|i| take_string(unsafe { tv_map_vector_layer_name(state, i) }).unwrap())
+            .collect();
+        assert_eq!(names, ["ground", "water", "roads"]);
+
+        let roads = CString::new("roads").unwrap();
+        assert!(!unsafe { tv_map_set_layer_style(state, roads.as_ptr(), 0, 0xFF00FF00, 7.0) });
+
+        assert!(unsafe { tv_map_set_style(state, std::ptr::null()) }.is_null());
+        assert_eq!(unsafe { tv_map_vector_frame(state) }, default_count);
+        assert!(unsafe { tv_map_set_layer_style(state, roads.as_ptr(), 0, 0xFF00FF00, 7.0) });
+        unsafe { tv_map_destroy(state) };
+    }
+
+    #[test]
+    fn test_a_style_that_cannot_be_drawn_returns_the_reason_and_changes_nothing() {
+        let state = map();
+        let placement = first_visible_tile(state);
+        assert!(put_sample_tile(state, &placement));
+        let kept = r##"{"layers": [{"id": "water", "type": "fill", "source": "map",
+            "source-layer": "water", "paint": {"fill-color": "#0000ff"}}]}"##;
+        assert_eq!(set_style(state, kept), None);
+
+        for (style, reason) in [
+            ("not json", "invalid JSON"),
+            (
+                r#"{"layers": [{"id": "relief", "type": "hillshade", "source": "map"}]}"#,
+                "layer \"relief\": layer type \"hillshade\"",
+            ),
+            (
+                r#"{"layers": [{"id": "near", "type": "line", "source": "map",
+                    "filter": ["within", {}]}]}"#,
+                "layer \"near\": filter: expression operator \"within\"",
+            ),
+            (
+                r#"{"layers": [{"id": "a", "type": "line", "source": "streets"},
+                    {"id": "b", "type": "line", "source": "terrain"}]}"#,
+                "streets, terrain",
+            ),
+        ] {
+            let error = set_style(state, style).expect("an error text");
+            assert!(error.contains(reason), "{error}");
+        }
+
+        assert_eq!(unsafe { tv_map_vector_frame(state) }, 1);
+        assert_eq!(feature_at(state, 0).unwrap().fill_argb, 0xFF0000FF);
+
+        let null_map = unsafe { tv_map_set_style(std::ptr::null_mut(), std::ptr::null()) };
+        assert!(take_string(null_map).is_some());
+        unsafe { tv_map_destroy(state) };
+    }
+
+    #[test]
+    fn test_style_widths_and_opacity_follow_the_zoom_and_the_density() {
+        let state = map();
+        let mut looks = Vec::new();
+        for (zoom, density) in [(11.0, 1.0), (13.0, 1.0), (13.0, 2.0)] {
+            unsafe {
+                tv_map_set_viewport(state, 400, 400, density);
+                tv_map_set_zoom(state, zoom);
+            }
+            let placement = first_visible_tile(state);
+            assert!(put_sample_tile(state, &placement));
+            let style = r##"{"layers": [{"id": "roads", "type": "line", "source": "map",
+                "source-layer": "roads", "paint": {
+                    "line-color": "#ff0000",
+                    "line-width": ["interpolate", ["linear"], ["zoom"], 10, 2, 14, 10],
+                    "line-opacity": {"stops": [[10, 0.2], [14, 1]]}}}]}"##;
+            assert_eq!(set_style(state, style), None);
+            assert!(unsafe { tv_map_vector_frame(state) } > 0);
+            let road = feature_at(state, 0).unwrap();
+            looks.push((road.stroke_width, road.stroke_argb));
+        }
+        // the style's zoom is 10 at map zoom 11, and 12 at map zoom 13
+        assert_eq!(
+            looks,
+            [(2.0, 0x33FF0000), (6.0, 0x99FF0000), (12.0, 0x99FF0000)]
+        );
+        unsafe { tv_map_destroy(state) };
     }
 }

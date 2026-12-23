@@ -33,7 +33,8 @@ Use `MapView` from the main actor. The native map is freed with the view.
 | `tileUrlTemplate` | XYZ template, default OpenStreetMap |
 | `maxTileZoom` | deepest zoom the tile source serves, default 19 |
 | `vectorTileUrlTemplate` | XYZ template for MVT tiles, nil for none |
-| `setLayerStyle(layerName:fillColor:strokeColor:strokeWidth:)` | how one vector layer draws, the width in device pixels |
+| `setStyle(_:)` | draw the vector tiles with a Mapbox GL style document, nil for the built-in look. Throws `StyleError` with the layer that cannot be drawn. See the [reference](../docs/reference.md#style-documents) |
+| `setLayerStyle(layerName:fillColor:strokeColor:strokeWidth:)` | how one vector layer draws in the built-in look, the width in device pixels. False while a style document is set |
 | `visibleVectorLayers` | layer names in the last drawn vector frame |
 | `visibleBounds` | the box the map is showing, nil before layout |
 | `diskCacheSizeBytes` / `diskCacheBytes` | tile cache cap, default 512 MB, and current size |

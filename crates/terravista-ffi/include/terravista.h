@@ -204,6 +204,8 @@ void tv_map_set_vector_tile_url(struct TvMapState *state, const char *url);
 
 char *tv_map_vector_tile_url(const struct TvMapState *state, uint8_t z, uint32_t x, uint32_t y);
 
+char *tv_map_set_style(struct TvMapState *state, const char *style_json);
+
 bool tv_map_set_layer_style(struct TvMapState *state,
                             const char *layer_name,
                             uint32_t fill_argb,

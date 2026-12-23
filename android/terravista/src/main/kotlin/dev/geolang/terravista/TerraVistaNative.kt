@@ -111,6 +111,8 @@ internal object TerraVistaNative {
     @JvmStatic external fun vectorLayerCount(handle: Long): Int
     @JvmStatic external fun vectorLayerName(handle: Long, index: Int): String?
 
+    @JvmStatic external fun setStyle(handle: Long, styleJson: String?): String?
+
     /** Colours are 0xAARRGGBB, alpha zero meaning do not paint. */
     @JvmStatic external fun setLayerStyle(
         handle: Long,

@@ -5,8 +5,11 @@
 
 use std::collections::HashMap;
 
+use jung_style::{Color, EvalContext, Layer, LayerType, Style, resolve_f32};
+
 use crate::camera::{Camera, TileCoord, Viewport, lat_to_world_y, lon_to_world_x};
-use crate::mvt::{TileGeometry, TilePolygon, VectorTile};
+use crate::mvt::{TileGeometry, TilePolygon, VectorFeature, VectorTile};
+use crate::style::TileAttributes;
 
 /// Render command that the platform layer executes.
 #[derive(Debug, Clone)]
@@ -167,8 +170,8 @@ pub fn visible_tiles(
         .collect()
 }
 
-/// How one vector layer draws. There is no style spec behind this: a layer gets
-/// one look, picked by name.
+/// How one vector layer draws while no style document is set: a layer gets one
+/// look, picked by name.
 #[derive(Debug, Clone, Copy)]
 pub struct LayerStyle {
     pub fill_color: Option<[f32; 4]>,
@@ -265,13 +268,7 @@ pub fn vector_tile_commands(
                 return None;
             }
             let look = style.for_layer(&layer.name);
-            let scale = placement.size / layer.extent as f32;
-            let to_screen = |point: [f32; 2]| {
-                [
-                    placement.screen_x + point[0] * scale,
-                    placement.screen_y + point[1] * scale,
-                ]
-            };
+            let to_screen = placement.tile_units_to_screen(layer.extent);
 
             let features: Vec<RenderFeature> = layer
                 .features
@@ -285,6 +282,135 @@ pub fn vector_tile_commands(
             })
         })
         .collect()
+}
+
+pub fn style_document_commands(
+    style: &Style,
+    tiles: &[(&TilePlacement, &VectorTile)],
+    camera: &Camera,
+    viewport: &Viewport,
+) -> Vec<RenderCommand> {
+    // mapbox gl zoom levels are for 512 px tiles, one less than for 256 px tiles
+    let zoom = (camera.zoom - 1.0).max(0.0);
+    let mut commands = Vec::new();
+
+    for layer in style.layers.iter().filter(|l| l.draws_at_zoom(zoom)) {
+        if layer.layer_type == LayerType::Background {
+            commands.push(RenderCommand::DrawVectorLayer {
+                layer_name: layer.id.clone(),
+                features: vec![background(layer, zoom, viewport)],
+            });
+            continue;
+        }
+        let Some(source_layer) = layer.source_layer.as_deref() else {
+            continue;
+        };
+        for (placement, tile) in tiles {
+            let Some(tile_layer) = tile.layer(source_layer).filter(|l| l.extent > 0) else {
+                continue;
+            };
+            let to_screen = placement.tile_units_to_screen(tile_layer.extent);
+            let features: Vec<RenderFeature> = tile_layer
+                .features
+                .iter()
+                .filter_map(|feature| {
+                    let look = document_look(layer, feature, zoom, viewport.device_pixel_ratio)?;
+                    Some(render_features(&feature.geometry, &look, &to_screen))
+                })
+                .flatten()
+                .collect();
+            if !features.is_empty() {
+                commands.push(RenderCommand::DrawVectorLayer {
+                    layer_name: source_layer.to_string(),
+                    features,
+                });
+            }
+        }
+    }
+    commands
+}
+
+fn background(layer: &Layer, zoom: f64, viewport: &Viewport) -> RenderFeature {
+    let color = layer
+        .fill_color_with_opacity(&EvalContext::without_feature(zoom))
+        .unwrap_or(Color::rgb(0, 0, 0));
+    let (center_x, center_y) = (viewport.width as f32 / 2.0, viewport.height as f32 / 2.0);
+    // hosts rotate the frame about its center, so the square covers every bearing
+    let reach = center_x.hypot(center_y);
+    let corners = [
+        (-1.0, -1.0),
+        (1.0, -1.0),
+        (1.0, 1.0),
+        (-1.0, 1.0),
+        (-1.0, -1.0),
+    ];
+    RenderFeature {
+        geometry: RenderGeometry::Polygon {
+            exterior: corners
+                .map(|(x, y)| [center_x + x * reach, center_y + y * reach])
+                .to_vec(),
+            holes: Vec::new(),
+        },
+        fill_color: Some(float_color(color)),
+        stroke_color: None,
+        stroke_width: 0.0,
+    }
+}
+
+fn document_look(
+    layer: &Layer,
+    feature: &VectorFeature,
+    zoom: f64,
+    pixel_ratio: f32,
+) -> Option<LayerStyle> {
+    let geometry_type = match (&feature.geometry, layer.layer_type) {
+        (TileGeometry::Points(_), LayerType::Circle) => "Point",
+        (TileGeometry::Lines(_), LayerType::Line) => "LineString",
+        (TileGeometry::Polygons(_), LayerType::Fill | LayerType::Line) => "Polygon",
+        _ => return None,
+    };
+    let attributes = TileAttributes(&feature.attributes);
+    let ctx = EvalContext {
+        properties: &attributes,
+        zoom,
+        geometry_type,
+    };
+    if !layer.draws_feature(&ctx) {
+        return None;
+    }
+
+    let black = Color::rgb(0, 0, 0);
+    let fill_color = layer.fill_color_with_opacity(&ctx);
+    let look = match layer.layer_type {
+        LayerType::Line => LayerStyle {
+            fill_color: None,
+            stroke_color: visible(layer.stroke_color_with_opacity(&ctx).unwrap_or(black)),
+            stroke_width: resolve_f32(&layer.stroke_width, &ctx).unwrap_or(1.0) * pixel_ratio,
+            point_radius: 0.0,
+        },
+        LayerType::Circle => LayerStyle {
+            fill_color: visible(fill_color.unwrap_or(black)),
+            stroke_color: None,
+            stroke_width: 0.0,
+            point_radius: resolve_f32(&layer.point_radius, &ctx).unwrap_or(5.0) * pixel_ratio,
+        },
+        _ => LayerStyle {
+            fill_color: visible(fill_color?),
+            stroke_color: None,
+            stroke_width: 0.0,
+            point_radius: 0.0,
+        },
+    };
+    let has_stroke = look.stroke_color.is_some() && look.stroke_width > 0.0;
+    (look.fill_color.is_some() || has_stroke).then_some(look)
+}
+
+fn visible(color: Color) -> Option<[f32; 4]> {
+    (color.a > 0).then(|| float_color(color))
+}
+
+fn float_color(Color { r, g, b, a }: Color) -> [f32; 4] {
+    [r, g, b, a].map(|channel| f32::from(channel) / 255.0)
 }
 
 /// One `RenderFeature` per part, because a render feature holds a single
@@ -349,6 +475,14 @@ pub struct TilePlacement {
     pub screen_y: f32,
     /// Edge length, device pixels. Tiles are square.
     pub size: f32,
+}
+
+impl TilePlacement {
+    fn tile_units_to_screen(&self, extent: u32) -> impl Fn([f32; 2]) -> [f32; 2] {
+        let scale = self.size / extent as f32;
+        let (left, top) = (self.screen_x, self.screen_y);
+        move |[x, y]| [left + x * scale, top + y * scale]
+    }
 }
 
 #[cfg(test)]

@@ -149,6 +149,7 @@ extern bool tv_region_tile_at(const TvMapState *state, uint32_t index, TvTileCoo
 extern void tv_region_clear(TvMapState *state);
 extern uint32_t tv_map_vector_layer_count(const TvMapState *state);
 extern char *tv_map_vector_layer_name(const TvMapState *state, uint32_t index);
+extern char *tv_map_set_style(TvMapState *state, const char *style_json);
 extern bool tv_map_set_layer_style(TvMapState *state, const char *layer_name, uint32_t fill_argb,
                                    uint32_t stroke_argb, float stroke_width);
 
@@ -620,6 +621,17 @@ JNIEXPORT jint JNICALL FN(vectorLayerCount)(JNIEnv *env, jclass c, jlong h) {
 JNIEXPORT jstring JNICALL FN(vectorLayerName)(JNIEnv *env, jclass c, jlong h, jint index) {
     (void)c;
     return take_string(env, tv_map_vector_layer_name(STATE(h), (uint32_t)index));
+}
+
+JNIEXPORT jstring JNICALL FN(setStyle)(JNIEnv *env, jclass c, jlong h, jstring styleJson) {
+    (void)c;
+    if (!styleJson) {
+        return take_string(env, tv_map_set_style(STATE(h), NULL));
+    }
+    const char *json = (*env)->GetStringUTFChars(env, styleJson, NULL);
+    char *error = tv_map_set_style(STATE(h), json);
+    (*env)->ReleaseStringUTFChars(env, styleJson, json);
+    return take_string(env, error);
 }
 
 JNIEXPORT jboolean JNICALL FN(setLayerStyle)(JNIEnv *env, jclass c, jlong h, jstring layer,

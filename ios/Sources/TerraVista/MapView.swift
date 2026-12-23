@@ -48,6 +48,12 @@ private func argb(_ color: UIColor) -> UInt32 {
     return byte(alpha) << 24 | byte(red) << 16 | byte(green) << 8 | byte(blue)
 }
 
+public struct StyleError: LocalizedError, Equatable {
+    public let message: String
+
+    public var errorDescription: String? { message }
+}
+
 public final class MapView: UIView {
     public nonisolated static let defaultTileUrlTemplate =
         "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -150,11 +156,21 @@ public final class MapView: UIView {
         }
     }
 
+    public func setStyle(_ styleJson: String?) throws {
+        if let message = takeString(tv_map_set_style(map, styleJson)) {
+            throw StyleError(message: message)
+        }
+        setNeedsDisplay()
+    }
+
+    @discardableResult
     public func setLayerStyle(
         layerName: String, fillColor: UIColor, strokeColor: UIColor, strokeWidth: Float = 1.5
-    ) {
-        tv_map_set_layer_style(map, layerName, argb(fillColor), argb(strokeColor), strokeWidth)
-        setNeedsDisplay()
+    ) -> Bool {
+        let isSet = tv_map_set_layer_style(
+            map, layerName, argb(fillColor), argb(strokeColor), strokeWidth)
+        if isSet { setNeedsDisplay() }
+        return isSet
     }
 
     public var visibleVectorLayers: [String] {

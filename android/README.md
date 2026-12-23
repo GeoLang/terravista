@@ -69,7 +69,8 @@ class MainActivity : Activity() {
 | `tileUrlTemplate` | XYZ template, default OpenStreetMap |
 | `maxTileZoom` | deepest zoom the tile source serves, default 19 |
 | `vectorTileUrlTemplate` | XYZ template for MVT tiles, null for none |
-| `setLayerStyle(name, fill, stroke, width)` | how one vector layer draws |
+| `setStyle(json)` | draw the vector tiles with a Mapbox GL style document, null for the built-in look |
+| `setLayerStyle(name, fill, stroke, width)` | how one vector layer draws in the built-in look |
 | `visibleVectorLayers` | layer names in the last drawn vector frame |
 | `visibleBounds` | the box the map is showing |
 | `diskCacheSizeBytes` / `diskCacheBytes` | ambient tile cache cap and current size |
@@ -99,13 +100,25 @@ decoded and drawn over the raster ones:
 map.vectorTileUrlTemplate = "https://tiles.example.com/{z}/{x}/{y}.mvt"
 ```
 
-Features get a fixed look per layer name, matching the layer names
-OpenMapTiles-style sources use (`water`, `landcover`, `building`,
-`transportation`, `boundary`). There is no style spec, no filters and no labels,
-so a source with other layer names still draws, in the fallback colour. Set the
-property to null to turn the source off, which drops its tiles.
+Set the property to null to turn the source off, which drops its tiles.
 
-Override the look one layer at a time:
+`setStyle` draws them with a Mapbox GL style document:
+
+```kotlin
+map.setStyle(assets.open("style.json").bufferedReader().readText())
+```
+
+It throws `IllegalArgumentException` when the document has something the map
+cannot draw, with the layer's id in the message, and the map keeps the style it
+had. The document's `sources` are not read: tiles come from
+`vectorTileUrlTemplate`, so every layer has to name the same source. A
+`background` layer covers the raster tiles. The [reference](../docs/reference.md#style-documents)
+lists what is drawn. Labels and icons are not.
+
+Without a style document, features get a fixed look per layer name, matching the
+layer names OpenMapTiles-style sources use (`water`, `landcover`, `building`,
+`transportation`, `boundary`). A source with other layer names still draws, in
+the fallback colour. Override that look one layer at a time:
 
 ```kotlin
 map.setLayerStyle(

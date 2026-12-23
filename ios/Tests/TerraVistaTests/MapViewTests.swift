@@ -122,6 +122,45 @@ final class MapViewTests: XCTestCase {
             picture.shows(backgroundColor, x: 170, y: 170), "\(picture.color(x: 170, y: 170))")
     }
 
+    func testPixelsAStyleDocumentDrawsTheVectorTiles() async throws {
+        let raster = TestSource()
+        let vector = TestSource()
+        let sample = try fixture("sample.mvt")
+        MockTileServer.serve(raster) { _ in nil }
+        MockTileServer.serve(vector) { _ in sample }
+        let map = makeMap(raster)
+        map.vectorTileUrlTemplate = vector.template
+        map.maxTileZoom = 2
+        map.zoom = 6
+        try map.setStyle(
+            """
+            {"version": 8, "layers": [
+                {"id": "ground", "type": "background", "paint": {"background-color": "#ff0000"}},
+                {"id": "water", "type": "fill", "source": "map", "source-layer": "water",
+                 "paint": {"fill-color": "#0000ff"}}
+            ]}
+            """)
+
+        try await waitUntil("the water ring") { draw(map).shows([0, 0, 255], x: 110, y: 140) }
+
+        let picture = draw(map)
+        XCTAssertTrue(
+            picture.shows([255, 0, 0], x: 170, y: 170), "\(picture.color(x: 170, y: 170))")
+        XCTAssertFalse(
+            map.setLayerStyle(layerName: "water", fillColor: .red, strokeColor: .clear))
+    }
+
+    func testAStyleThatCannotBeDrawnThrowsTheReason() {
+        let map = makeMap(TestSource())
+        XCTAssertThrowsError(
+            try map.setStyle(
+                #"{"layers": [{"id": "relief", "type": "hillshade", "source": "map"}]}"#)
+        ) { error in
+            XCTAssertTrue(
+                error.localizedDescription.contains("relief"), error.localizedDescription)
+        }
+    }
+
     func testVisibleVectorLayersListTheLayersOfTheSource() async throws {
         let raster = TestSource()
         let vector = TestSource()
