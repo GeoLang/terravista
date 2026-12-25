@@ -45,6 +45,7 @@ jobs:
         run: android/tools/native-source-hash.sh | diff android/tools/native-source.sha256 -
       - name: Install the Android targets and cargo-ndk
         run: |
+          rustup toolchain install --no-self-update
           rustup target add aarch64-linux-android x86_64-linux-android
           cargo install cargo-ndk --version 4.1.2 --locked
       - name: List the committed libraries' symbols
@@ -83,6 +84,7 @@ jobs:
         run: sudo xcode-select -s /Applications/Xcode_${{ matrix.xcode }}.app
       - name: Install the iOS targets and cbindgen
         run: |
+          rustup toolchain install --no-self-update
           rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
           cargo install cbindgen --version 0.29.4 --locked
       - name: Check the committed header was generated from this source
